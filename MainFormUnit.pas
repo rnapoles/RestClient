@@ -233,6 +233,7 @@ begin
   // Create initial workspace
   CreateNewWorkspace;
   UpdateActions;
+  WindowState:= wsMaximized;
 end;
 
 procedure TMainForm.FormClose(Sender: TObject; var CloseAction: TCloseAction);

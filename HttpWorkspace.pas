@@ -190,44 +190,44 @@ begin
   FMainPanel.Align := alClient;
   FMainPanel.BevelOuter := bvNone;
   FMainPanel.Color := COLOR_BACKGROUND;
-  
+
+  // Splitter
+  FHorizontalSplitter := TSplitter.Create(Self);
+  FHorizontalSplitter.Parent := FMainPanel;
+  FHorizontalSplitter.Align := alLeft;
+  FHorizontalSplitter.Width := 3;
+  //FHorizontalSplitter.Color := COLOR_BACKGROUND;
+
   // Left panel for explorer
   FLeftPanel := TPanel.Create(Self);
   FLeftPanel.Parent := FMainPanel;
   FLeftPanel.Align := alLeft;
   FLeftPanel.Width := 250;
   FLeftPanel.BevelOuter := bvNone;
-  FLeftPanel.Color := COLOR_PANEL;
-  
-  // Splitter
-  FHorizontalSplitter := TSplitter.Create(Self);
-  FHorizontalSplitter.Parent := FMainPanel;
-  FHorizontalSplitter.Align := alLeft;
-  FHorizontalSplitter.Width := 3;
-  FHorizontalSplitter.Color := COLOR_BACKGROUND;
-  
-  // Right panel for inspector
-  FRightPanel := TPanel.Create(Self);
-  FRightPanel.Parent := FMainPanel;
-  FRightPanel.Align := alRight;
-  FRightPanel.Width := 400;
-  FRightPanel.BevelOuter := bvNone;
-  FRightPanel.Color := COLOR_PANEL;
-  
-  // Vertical splitter
-  FVerticalSplitter := TSplitter.Create(Self);
-  FVerticalSplitter.Parent := FMainPanel;
-  FVerticalSplitter.Align := alRight;
-  FVerticalSplitter.Width := 3;
-  FVerticalSplitter.Color := COLOR_BACKGROUND;
+  //FLeftPanel.Color := COLOR_BACKGROUND;
   
   // Center panel for editor
   FEditorPanel := TPanel.Create(Self);
   FEditorPanel.Parent := FMainPanel;
   FEditorPanel.Align := alClient;
   FEditorPanel.BevelOuter := bvNone;
-  FEditorPanel.Color := COLOR_BACKGROUND;
-  
+  //FEditorPanel.Color := COLOR_BACKGROUND;
+
+  // Vertical splitter
+  FVerticalSplitter := TSplitter.Create(Self);
+  FVerticalSplitter.Parent := FMainPanel;
+  FVerticalSplitter.Align := alRight;
+  FVerticalSplitter.Width := 3;
+  //FVerticalSplitter.Color := COLOR_BACKGROUND;
+
+  // Right panel for inspector
+  FRightPanel := TPanel.Create(Self);
+  FRightPanel.Parent := FMainPanel;
+  FRightPanel.Align := alRight;
+  FRightPanel.Width := 400;
+  FRightPanel.BevelOuter := bvNone;
+  //FRightPanel.Color := COLOR_PANEL;
+
   SetupTreeView;
   SetupEditor;
   SetupInspector;
@@ -313,7 +313,7 @@ begin
   FEditor.TabWidth := 2;
   FEditor.OnChange := @EditorChange;
   FEditor.OnStatusChange := @EditorStatusChange;
-  
+
   // HTTP file syntax highlighter
   FHighlighter := TSynHttpSyn.Create(Self);
   FEditor.Highlighter := FHighlighter;
