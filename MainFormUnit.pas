@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
-  HttpWorkspace;
+  HttpWorkspace, HttpFileAST;
 
 type
 
@@ -359,11 +359,15 @@ var
   Workspace: THttpWorkspace;
   HasFile: Boolean;
   CanExecute: Boolean;
+  HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
   HasFile := Assigned(Workspace);
-  CanExecute := HasFile and Assigned(Workspace.Parser) and
-    (Length(Workspace.Parser.HttpFile.Endpoints) > 0) and
+  HttpFile := nil;
+  if HasFile then
+    HttpFile := Workspace.ParserWrapper.GetHttpFile;
+  CanExecute := HasFile and Assigned(HttpFile) and
+    (Length(HttpFile.Endpoints) > 0) and
     not Workspace.IsExecuting;
   
   // File actions
@@ -389,7 +393,7 @@ begin
   ActRequestRunAll.Enabled := CanExecute;
   ActRequestStop.Enabled := HasFile and Workspace.IsExecuting;
   ActRequestNext.Enabled := CanExecute and
-    (Workspace.CurrentEndpointIndex < Length(Workspace.Parser.HttpFile.Endpoints) - 1);
+    (Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1);
   ActRequestPrev.Enabled := CanExecute and (Workspace.CurrentEndpointIndex > 0);
 end;
 
@@ -397,6 +401,8 @@ procedure TMainForm.UpdateStatusBar;
 var
   Workspace: THttpWorkspace;
   StatusText: string;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   Workspace := CurrentWorkspace;
   
@@ -414,14 +420,19 @@ begin
     // Status
     if Workspace.IsExecuting then
       StatusText := 'Executing...'
-    else if Assigned(Workspace.Parser) then
-    begin
-      StatusText := Format('%d request(s)', [Length(Workspace.Parser.HttpFile.Endpoints)]);
-      if Workspace.Parser.Errors.ErrorCount > 0 then
-        StatusText := StatusText + Format(', %d error(s)', [Workspace.Parser.Errors.ErrorCount]);
-    end
     else
-      StatusText := 'Ready';
+    begin
+      HttpFile := Workspace.ParserWrapper.GetHttpFile;
+      Errors := Workspace.ParserWrapper.GetErrors;
+      if Assigned(HttpFile) then
+      begin
+        StatusText := Format('%d request(s)', [Length(HttpFile.Endpoints)]);
+        if Assigned(Errors) and (Errors.ErrorCount > 0) then
+          StatusText := StatusText + Format(', %d error(s)', [Errors.ErrorCount]);
+      end
+      else
+        StatusText := 'Ready';
+    end;
       
     StatusBar.Panels[1].Text := ' ' + StatusText;
     
@@ -760,11 +771,13 @@ end;
 procedure TMainForm.ActRequestNextExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
+  HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
-  if Assigned(Workspace) and Assigned(Workspace.Parser) then
+  HttpFile := Workspace.ParserWrapper.GetHttpFile;
+  if Assigned(Workspace) and Assigned(HttpFile) then
   begin
-    if Workspace.CurrentEndpointIndex < Length(Workspace.Parser.HttpFile.Endpoints) - 1 then
+    if Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1 then
     begin
       // Would need to update tree selection - simplified for now
       ShowMessage('Use tree view to select next request');
@@ -775,9 +788,11 @@ end;
 procedure TMainForm.ActRequestPrevExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
+  HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
-  if Assigned(Workspace) and Assigned(Workspace.Parser) then
+  HttpFile := Workspace.ParserWrapper.GetHttpFile;
+  if Assigned(Workspace) and Assigned(HttpFile) then
   begin
     if Workspace.CurrentEndpointIndex > 0 then
     begin
@@ -865,19 +880,29 @@ procedure TMainForm.ActToolsDiagExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
   Msg: string;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   Workspace := CurrentWorkspace;
-  if Assigned(Workspace) and Assigned(Workspace.Parser) then
+  HttpFile := nil;
+  Errors := nil;
+  if Assigned(Workspace) then
+  begin
+    HttpFile := Workspace.ParserWrapper.GetHttpFile;
+    Errors := Workspace.ParserWrapper.GetErrors;
+  end;
+  
+  if Assigned(HttpFile) and Assigned(Errors) then
   begin
     Msg := Format('Parser Diagnostics:' + LineEnding +
       'Endpoints: %d' + LineEnding +
       'Variables: %d' + LineEnding +
       'Errors: %d' + LineEnding +
       'Warnings: %d',
-      [Length(Workspace.Parser.HttpFile.Endpoints),
-       Length(Workspace.Parser.HttpFile.Variables),
-       Workspace.Parser.Errors.ErrorCount,
-       Workspace.Parser.Errors.WarningCount]);
+      [Length(HttpFile.Endpoints),
+       Length(HttpFile.Variables),
+       Errors.ErrorCount,
+       Errors.WarningCount]);
     ShowMessage(Msg);
   end;
 end;

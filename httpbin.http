@@ -1,0 +1,246 @@
+### Public test API: https://httpbin.org
+### Syntax follows the common .http / IntelliJ HTTP Client format.
+### Run requests individually or from top to bottom.
+### Note: httpbin is a public echo service; do not send real credentials or secrets.
+
+@baseUrl = https://httpbin.org
+@user = restflow
+@password = test-password
+@jsonContentType = application/json
+
+###############################################################################
+# 1. BASIC REQUESTS
+###############################################################################
+
+### GET: basic response
+GET {{baseUrl}}/get
+Accept: application/json
+
+### GET: query parameters
+GET {{baseUrl}}/get?search=restflow&page=1&active=true
+Accept: application/json
+
+### GET: URL-encoded query parameters
+GET {{baseUrl}}/get?query=hello%20world&tag=pascal&tag=laravel
+Accept: application/json
+
+### POST: JSON body
+POST {{baseUrl}}/post
+Content-Type: {{jsonContentType}}
+Accept: application/json
+
+{
+  "name": "Restflow",
+  "purpose": "HTTP client testing",
+  "language": "Object Pascal",
+  "active": true,
+  "features": ["variables", "headers", "JSON body"]
+}
+
+### PUT: JSON body
+PUT {{baseUrl}}/put
+Content-Type: application/json
+
+{
+  "id": 42,
+  "name": "Updated request",
+  "enabled": true
+}
+
+### PATCH: partial update
+PATCH {{baseUrl}}/patch
+Content-Type: application/json
+
+{
+  "name": "Partially updated",
+  "enabled": false
+}
+
+### DELETE: request with query parameters
+DELETE {{baseUrl}}/delete?id=42&source=restflow
+Accept: application/json
+
+###############################################################################
+# 2. HEADERS AND CONTENT TYPES
+###############################################################################
+
+### Inspect custom request headers
+GET {{baseUrl}}/headers
+X-Client: Restflow
+X-Test-Id: 12345
+X-Environment: development
+Accept: application/json
+
+### Send form URL-encoded data
+POST {{baseUrl}}/post
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&username={{user}}&password={{password}}
+
+### Send multipart form data
+POST {{baseUrl}}/post
+Content-Type: multipart/form-data; boundary=RestflowBoundary
+
+--RestflowBoundary
+Content-Disposition: form-data; name="username"
+
+{{user}}
+--RestflowBoundary
+Content-Disposition: form-data; name="description"
+
+Multipart request from Restflow
+--RestflowBoundary--
+
+###############################################################################
+# 3. AUTHENTICATION
+###############################################################################
+
+### Basic authentication: expected HTTP 200
+GET {{baseUrl}}/basic-auth/{{user}}/{{password}}
+Authorization: Basic cmVzdGZsb3c6dGVzdC1wYXNzd29yZA==
+Accept: application/json
+
+### Bearer authentication: httpbin echoes the supplied token
+GET {{baseUrl}}/bearer
+Authorization: Bearer restflow-test-token
+Accept: application/json
+
+###############################################################################
+# 4. STATUS CODES AND ERROR HANDLING
+###############################################################################
+
+### 200 OK
+GET {{baseUrl}}/status/200
+
+### 201 Created
+GET {{baseUrl}}/status/201
+
+### 204 No Content
+GET {{baseUrl}}/status/204
+
+### 400 Bad Request
+GET {{baseUrl}}/status/400
+
+### 401 Unauthorized
+GET {{baseUrl}}/status/401
+
+### 404 Not Found
+GET {{baseUrl}}/status/404
+
+### 500 Internal Server Error
+GET {{baseUrl}}/status/500
+
+###############################################################################
+# 5. REDIRECTS, DELAYS, AND RESPONSE FORMATS
+###############################################################################
+
+### Follow a redirect (httpbin normally redirects to /get)
+GET {{baseUrl}}/redirect/2
+
+### Redirect without following (useful for testing 302 handling)
+GET {{baseUrl}}/redirect-to?url=%2Fget&status_code=302
+
+### Delayed response (5 seconds)
+GET {{baseUrl}}/delay/5
+
+### JSON response
+GET {{baseUrl}}/json
+Accept: application/json
+
+### XML response
+GET {{baseUrl}}/xml
+Accept: application/xml
+
+### HTML response
+GET {{baseUrl}}/html
+Accept: text/html
+
+### Plain text response
+GET {{baseUrl}}/robots.txt
+Accept: text/plain
+
+###############################################################################
+# 6. COOKIES
+###############################################################################
+
+### Set a cookie; inspect the Set-Cookie response header
+GET {{baseUrl}}/cookies/set?restflow_session=abc123&theme=dark
+
+### Read cookies sent by the client
+GET {{baseUrl}}/cookies
+Cookie: restflow_session=abc123; theme=dark
+
+### Delete a cookie
+GET {{baseUrl}}/cookies/delete?restflow_session
+
+###############################################################################
+# 7. BINARY AND IMAGE RESPONSES
+###############################################################################
+
+### PNG image response
+GET {{baseUrl}}/image/png
+Accept: image/png
+
+### JPEG image response
+GET {{baseUrl}}/image/jpeg
+Accept: image/jpeg
+
+### Bytes response (1024 bytes)
+GET {{baseUrl}}/bytes/1024
+
+###############################################################################
+# 8. REQUEST / RESPONSE CHAINING
+###############################################################################
+
+### Step 1: Create a response that can be referenced by a later request
+# After execution, inspect the response JSON and confirm that Restflow stores it.
+POST {{baseUrl}}/post
+Content-Type: application/json
+
+{
+  "id": "rf-1001",
+  "name": "Restflow chaining test",
+  "status": "created"
+}
+
+### Step 2: Echo a value supplied by the previous response.
+# If Restflow supports response-variable extraction, map the previous response's
+# JSON field (for example, json.id) to a variable and use it in this request.
+GET {{baseUrl}}/get?previous_request_id=rf-1001
+Accept: application/json
+
+###############################################################################
+# 9. HTTP METHODS AND REQUEST TARGET EDGE CASES
+###############################################################################
+
+### OPTIONS
+OPTIONS {{baseUrl}}/anything/restflow/options
+Accept: application/json
+
+### TRACE
+TRACE {{baseUrl}}/anything/restflow/trace
+X-Trace-Test: enabled
+
+### Arbitrary path and method echo
+PATCH {{baseUrl}}/anything/api/v1/terminals/123/sync?dry_run=true
+Content-Type: application/json
+X-Request-Source: Restflow
+
+{
+  "terminal_id": 123,
+  "external_id": "terminal-ext-123"
+}
+
+###############################################################################
+# 10. HTTPBIN ANYTHING ENDPOINT
+###############################################################################
+
+### Echo method, path, headers, query, and body
+POST {{baseUrl}}/anything/restflow/final-check?mode=full
+Content-Type: application/json
+X-Client: Restflow
+
+{
+  "test": "anything endpoint",
+  "expected": "request details are echoed in the response"
+}
