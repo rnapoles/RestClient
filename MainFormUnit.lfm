@@ -1,7 +1,7 @@
 object MainForm: TMainForm
-  Left = 334
+  Left = 318
   Height = 648
-  Top = 120
+  Top = 208
   Width = 1085
   Caption = 'HTTP File Client'
   ClientHeight = 648
@@ -21,7 +21,6 @@ object MainForm: TMainForm
     Width = 1085
     ButtonHeight = 40
     ButtonWidth = 40
-    Color = 2039840
     EdgeBorders = []
     Images = ImageList
     ParentColor = False

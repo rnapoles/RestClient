@@ -6,10 +6,9 @@ interface
 
 uses
   Classes, SysUtils, Controls, ExtCtrls, ComCtrls, laz.VirtualTrees, SynEdit,
-  SynEditHighlighter, SynHighlighterHttp, Graphics, Forms, StdCtrls, Buttons,
-  Menus, Dialogs,
-  HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
-  HttpFileResponses;
+  SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
+  Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
+  HttpFileResponses, HttpParserWrapper, StrUtils;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -20,8 +19,7 @@ type
   private
     FFilePath: string;
     FModified: Boolean;
-    FParser: THttpFileParser;
-    FExecutor: TCurlRequestExecutor;
+    FParserWrapper: THttpParserWrapper;
     FCurrentEndpointIndex: Integer;
     FIsExecuting: Boolean;
     
@@ -44,7 +42,7 @@ type
     FEditorLabel: TLabel;
     FEditor: TSynEdit;
     FHighlighter: TSynHttpSyn;
-    
+
     // Right: Inspector
     FInspectorPanel: TPanel;
     FInspectorHeader: TPanel;
@@ -59,7 +57,11 @@ type
     FHeadersEditor: TSynEdit;
     FRequestEditor: TSynEdit;
     FDebugEditor: TSynEdit;
-    
+
+    FJsonHighlighter: TSynJSONSyn;
+    FXmlHighlighter: TSynXMLSyn;
+    FHtmlHighlighter: TSynHTMLSyn;
+
     FResponseStatus: TPanel;
     FStatusLabel: TLabel;
     
@@ -120,8 +122,7 @@ type
     
     property FilePath: string read FFilePath write SetFilePath;
     property Modified: boolean read FModified write SetModified;
-    property Parser: THttpFileParser read FParser;
-    property Executor: TCurlRequestExecutor read FExecutor;
+    property ParserWrapper: THttpParserWrapper read FParserWrapper;
     property CurrentEndpointIndex: Integer read FCurrentEndpointIndex;
     property IsExecuting: Boolean read FIsExecuting;
     
@@ -172,13 +173,14 @@ begin
   FCurrentEndpointIndex := -1;
   FIsExecuting := False;
   
+  FParserWrapper := THttpParserWrapper.Create;
+  
   InitializeUI;
 end;
 
 destructor THttpWorkspace.Destroy;
 begin
-  FParser.Free;
-  FExecutor.Free;
+  FParserWrapper.Free;
   inherited Destroy;
 end;
 
@@ -377,7 +379,11 @@ begin
   FResponseEditor.Font.Color := COLOR_TEXT;
   FResponseEditor.Gutter.Visible := False;
   FResponseEditor.ReadOnly := True;
-  
+
+  FJsonHighlighter := TSynJSONSyn.Create(Self);
+  FXmlHighlighter:= TSynXMLSyn.Create(Self);
+  FHtmlHighlighter:= TSynHTMLSyn.Create(Self);
+
   // Headers tab
   FTabHeaders := TTabSheet.Create(FInspectorTabs);
   FTabHeaders.PageControl := FInspectorTabs;
@@ -491,66 +497,44 @@ var
   BaseDir: string;
   I: Integer;
   Err: THttpParseError;
-  SavedResponses: THttpResponseStore;
 begin
   AddDebugMessage('Parsing HTTP file...', hsInfo);
   
   try
-    // Preserve previously stored responses so that response references
-    // (e.g. login.response.headers.X-AuthToken) keep resolving after a re-parse.
-    SavedResponses := nil;
-    if Assigned(FParser) then
-    begin
-      SavedResponses := THttpResponseStore.Create;
-      SavedResponses.CopyFrom(FParser.Responses);
-    end;
-
-    // Free existing parser and executor
-    FreeAndNil(FExecutor);
-    FreeAndNil(FParser);
-
-    // Create new parser
-    FParser := THttpFileParser.Create(FEditor.Lines.Text);
-
-    // Restore responses into the new parser before parsing
-    if Assigned(SavedResponses) then
-    begin
-      FParser.Responses.CopyFrom(SavedResponses);
-      FreeAndNil(SavedResponses);
-    end;
+    // Set new input text
+    FParserWrapper.SetInput(FEditor.Lines.Text);
 
     // Set base directory if file has been saved
     if FFilePath <> '' then
     begin
       BaseDir := ExtractFilePath(ExpandFileName(FFilePath));
-      FParser.BaseDirectory := BaseDir;
+      FParserWrapper.SetBaseDirectory(BaseDir);
       AddDebugMessage('Base directory: ' + BaseDir, hsInfo);
     end;
 
-    // Parse
-    FParser.Parse;
+    // Parse (this automatically preserves stored responses)
+    FParserWrapper.Parse;
 
-    // Create executor
-    FExecutor := TCurlRequestExecutor.Create(FParser);
-    FExecutor.OnExecuted := @OnRequestExecuted;
+    // Set executor callback
+    FParserWrapper.SetExecutorCallback(@OnRequestExecuted);
 
     // Report results
-    if FParser.Errors.ErrorCount > 0 then
+    if FParserWrapper.Errors.ErrorCount > 0 then
       AddDebugMessage(Format('Parse completed with %d error(s), %d warning(s)',
-        [FParser.Errors.ErrorCount, FParser.Errors.WarningCount]), hsError)
-    else if FParser.Errors.WarningCount > 0 then
+        [FParserWrapper.Errors.ErrorCount, FParserWrapper.Errors.WarningCount]), hsError)
+    else if FParserWrapper.Errors.WarningCount > 0 then
       AddDebugMessage(Format('Parse completed with %d warning(s)',
-        [FParser.Errors.WarningCount]), hsWarning)
+        [FParserWrapper.Errors.WarningCount]), hsWarning)
     else
       AddDebugMessage(Format('Parse completed successfully. Found %d request(s), %d variable(s)',
-        [Length(FParser.HttpFile.Endpoints), Length(FParser.HttpFile.Variables)]), hsInfo);
+        [Length(FParserWrapper.HttpFile.Endpoints), Length(FParserWrapper.HttpFile.Variables)]), hsInfo);
 
     // Log parse errors
-    if FParser.Errors.Count > 0 then
+    if FParserWrapper.Errors.Count > 0 then
     begin
-      for I := 0 to FParser.Errors.Count - 1 do
+      for I := 0 to FParserWrapper.Errors.Count - 1 do
       begin
-        Err := FParser.Errors[I];
+        Err := FParserWrapper.Errors[I];
         AddDebugMessage(Format('[%d:%d] %s: %s',
           [Err.Row, Err.Column, UpperCase(SeverityName(Err.Severity)), Err.Message]),
           Err.Severity);
@@ -565,7 +549,6 @@ begin
   except
     on E: Exception do
     begin
-      FreeAndNil(SavedResponses);
       AddDebugMessage('Parse failed: ' + E.Message, hsError);
       if Assigned(FOnError) then
         FOnError(Self, 'Parse failed: ' + E.Message);
@@ -577,11 +560,13 @@ function THttpWorkspace.GetEndpointIndexAtCursor: Integer;
 var
   CursorLine, ScanLine, I: Integer;
   LineText: string;
+  HttpFile: THttpFile;
 begin
   Result := -1;
-  if not Assigned(FParser) or not Assigned(FParser.HttpFile) then
+  HttpFile := FParserWrapper.HttpFile;
+  if not Assigned(HttpFile) then
     Exit;
-  if Length(FParser.HttpFile.Endpoints) = 0 then
+  if Length(HttpFile.Endpoints) = 0 then
     Exit;
 
   CursorLine := FEditor.CaretY; // 1-based
@@ -610,9 +595,9 @@ begin
       LineText := '';
 
     // Check whether this line is the verb line of any known endpoint
-    for I := 0 to High(FParser.HttpFile.Endpoints) do
+    for I := 0 to High(HttpFile.Endpoints) do
     begin
-      if FParser.HttpFile.Endpoints[I].Row = ScanLine then
+      if HttpFile.Endpoints[I].Row = ScanLine then
       begin
         Result := I;
         Exit;
@@ -624,9 +609,9 @@ begin
     begin
       // The separator introduces the first endpoint whose verb line comes
       // after this separator.
-      for I := 0 to High(FParser.HttpFile.Endpoints) do
+      for I := 0 to High(HttpFile.Endpoints) do
       begin
-        if FParser.HttpFile.Endpoints[I].Row > ScanLine then
+        if HttpFile.Endpoints[I].Row > ScanLine then
         begin
           Result := I;
           Exit;
@@ -645,10 +630,12 @@ procedure THttpWorkspace.ExecuteCurrentRequest;
 var
   Endpoint: TEndpoint;
   IdxAtCursor: Integer;
+  HttpFile: THttpFile;
 begin
-  if not Assigned(FParser) or not Assigned(FExecutor) then
+  HttpFile := FParserWrapper.HttpFile;
+  if not Assigned(HttpFile) then
   begin
-    AddDebugMessage('Parser or executor not initialized', hsError);
+    AddDebugMessage('Parser not initialized', hsError);
     Exit;
   end;
 
@@ -669,10 +656,10 @@ begin
 
   FIsExecuting := True;
   try
-    Endpoint := FParser.HttpFile.Endpoints[FCurrentEndpointIndex];
+    Endpoint := HttpFile.Endpoints[FCurrentEndpointIndex];
     AddDebugMessage(Format('Executing request: %s %s', [Endpoint.Verb, Endpoint.Url]), hsInfo);
 
-    FExecutor.ExecuteAt(FCurrentEndpointIndex);
+    FParserWrapper.ExecuteAt(FCurrentEndpointIndex);
 
   except
     on E: Exception do
@@ -688,34 +675,48 @@ end;
 
 procedure THttpWorkspace.OnRequestExecuted(ASender: TObject;
   const ARequestName: string; AResponse: THttpResponse);
+var
+  hasHeader: Boolean;
+  header: string;
 begin
   FIsExecuting := False;
   
   if Assigned(AResponse) then
   begin
+
+    header:= '';
+    AResponse.FindHeader('content-type', header);
+
+    if ContainsText(header, 'json') then FResponseEditor.Highlighter := FJsonHighlighter
+    else if ContainsText(header, 'xml') then FResponseEditor.Highlighter := FXmlHighlighter
+    else if ContainsText(header, 'html') then FResponseEditor.Highlighter := FHtmlHighlighter
+    else FResponseEditor.Highlighter := nil;
+
+
     AddDebugMessage(Format('Request "%s" completed: %d %s',
       [ARequestName, AResponse.StatusCode, AResponse.StatusText]), hsInfo);
     UpdateInspector;
   end
   else
     AddDebugMessage(Format('Request "%s" completed with no response', [ARequestName]), hsWarning);
-  
+
   if Assigned(FOnStatusChanged) then
     FOnStatusChanged(Self);
 end;
 
 procedure THttpWorkspace.ExecuteAllRequests;
 var
-  I: Integer;
+  HttpFile: THttpFile;
 begin
-  if not Assigned(FParser) or not Assigned(FExecutor) then
+  HttpFile := FParserWrapper.HttpFile;
+  if not Assigned(HttpFile) then
     Exit;
     
   FIsExecuting := True;
-  AddDebugMessage(Format('Executing all %d request(s)...', [Length(FParser.HttpFile.Endpoints)]), hsInfo);
+  AddDebugMessage(Format('Executing all %d request(s)...', [Length(HttpFile.Endpoints)]), hsInfo);
   
   try
-    FExecutor.ExecuteAll;
+    FParserWrapper.ExecuteAll;
     FIsExecuting := False;
     AddDebugMessage('All requests completed', hsInfo);
   except
@@ -740,12 +741,15 @@ begin
 end;
 
 procedure THttpWorkspace.RebuildTree;
+var
+  HttpFile: THttpFile;
 begin
   FTreeView.BeginUpdate;
   try
     FTreeView.Clear;
 
-    if Assigned(FParser) and Assigned(FParser.HttpFile) then
+    HttpFile := FParserWrapper.HttpFile;
+    if Assigned(HttpFile) then
     begin
       // Calculate child count: variables + endpoints + errors
       FTreeView.RootNodeCount := 1; // One root node
@@ -762,6 +766,8 @@ var
   Data: PTreeNodeData;
   ParentData: PTreeNodeData;
   NodeIndex: Integer;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   Data := Sender.GetNodeData(Node);
   
@@ -784,27 +790,29 @@ begin
     // Child of root - determine if endpoint or error
     ParentData := Sender.GetNodeData(ParentNode);
     
-    if not Assigned(ParentData) or not Assigned(FParser) or not Assigned(FParser.HttpFile) then
+    HttpFile := FParserWrapper.HttpFile;
+    Errors := FParserWrapper.Errors;
+    if not Assigned(ParentData) or not Assigned(HttpFile) then
       Exit;
     
     if ParentData^.NodeType = 0 then // Parent is root
     begin
       NodeIndex := Node^.Index;
       
-      if NodeIndex < Length(FParser.HttpFile.Endpoints) then
+      if NodeIndex < Length(HttpFile.Endpoints) then
       begin
         // This is an endpoint node
         Data^.NodeType := 2;
         Data^.Index := NodeIndex;
-        Data^.Endpoint := FParser.HttpFile.Endpoints[NodeIndex];
+        Data^.Endpoint := HttpFile.Endpoints[NodeIndex];
       end
       else
       begin
         // This is an error node
         Data^.NodeType := 3;
-        Data^.Index := NodeIndex - Length(FParser.HttpFile.Endpoints);
-        if Data^.Index < FParser.Errors.Count then
-          Data^.Error := FParser.Errors[Data^.Index];
+        Data^.Index := NodeIndex - Length(HttpFile.Endpoints);
+        if Assigned(Errors) and (Data^.Index < Errors.Count) then
+          Data^.Error := Errors[Data^.Index];
       end;
     end;
   end;
@@ -814,6 +822,8 @@ procedure THttpWorkspace.TreeViewInitChildren(Sender: TBaseVirtualTree;
   Node: PVirtualNode; var ChildCount: Cardinal);
 var
   Data: PTreeNodeData;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   ChildCount := 0;
   
@@ -822,15 +832,17 @@ begin
     
   Data := Sender.GetNodeData(Node);
   
-  if not Assigned(Data) or not Assigned(FParser) or not Assigned(FParser.HttpFile) then
+  HttpFile := FParserWrapper.HttpFile;
+  Errors := FParserWrapper.Errors;
+  if not Assigned(Data) or not Assigned(HttpFile) then
     Exit;
   
   if Data^.NodeType = 0 then // Root node
   begin
     // Just set count - child nodes will be initialized by InitNode
-    ChildCount := Length(FParser.HttpFile.Endpoints);
-    if FParser.Errors.ErrorCount > 0 then
-      ChildCount := ChildCount + Cardinal(FParser.Errors.ErrorCount);
+    ChildCount := Length(HttpFile.Endpoints);
+    if Assigned(Errors) and (Errors.ErrorCount > 0) then
+      ChildCount := ChildCount + Cardinal(Errors.ErrorCount);
   end;
 end;
 
@@ -842,6 +854,8 @@ var
   Endpoint: TEndpoint;
   Err: THttpParseError;
   UrlShort: string;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   CellText := '';
   
@@ -861,7 +875,7 @@ begin
     2: // Endpoint
       begin
         // CRITICAL: Don't access parser during execution
-        // The executor calls FParser.Parse() which invalidates all endpoints
+        // The executor calls Parser.Parse() which invalidates all endpoints
         if FIsExecuting then
         begin
           CellText := '<Executing...>';
@@ -869,20 +883,21 @@ begin
         end;
         
         // Safety check: verify parser and endpoint array are valid
-        if not Assigned(FParser) or not Assigned(FParser.HttpFile) then
+        HttpFile := FParserWrapper.HttpFile;
+        if not Assigned(HttpFile) then
         begin
           CellText := '<Parser not initialized>';
           Exit;
         end;
         
-        if (Data^.Index < 0) or (Data^.Index >= Length(FParser.HttpFile.Endpoints)) then
+        if (Data^.Index < 0) or (Data^.Index >= Length(HttpFile.Endpoints)) then
         begin
           CellText := '<Invalid endpoint index>';
           Exit;
         end;
         
         // Get fresh endpoint reference from parser using INDEX (not from cached pointer)
-        Endpoint := FParser.HttpFile.Endpoints[Data^.Index];
+        Endpoint := HttpFile.Endpoints[Data^.Index];
         if not Assigned(Endpoint) then
         begin
           CellText := '<Endpoint not found>';
@@ -905,19 +920,20 @@ begin
       end;
     3: // Error
       begin
-        if not Assigned(FParser) or not Assigned(FParser.Errors) then
+        Errors := FParserWrapper.Errors;
+        if not Assigned(Errors) then
         begin
           CellText := '<Parser errors not available>';
           Exit;
         end;
         
-        if (Data^.Index < 0) or (Data^.Index >= FParser.Errors.Count) then
+        if (Data^.Index < 0) or (Data^.Index >= Errors.Count) then
         begin
           CellText := '<Invalid error index>';
           Exit;
         end;
         
-        Err := FParser.Errors[Data^.Index];
+        Err := Errors[Data^.Index];
         CellText := Format('[Line %d] %s', [Err.Row, Err.Message]);
       end;
   end;
@@ -929,6 +945,8 @@ var
   Endpoint: TEndpoint;
   I: Integer;
   StatusColor: TColor;
+  HttpFile: THttpFile;
+  Errors: THttpParseErrorList;
 begin
   if Node = nil then
     Exit;
@@ -937,15 +955,17 @@ begin
   if not Assigned(Data) then
     Exit;
   
+  HttpFile := FParserWrapper.HttpFile;
+  
   if Data^.NodeType = 2 then // Endpoint
   begin
     FCurrentEndpointIndex := Data^.Index;
     
     // Get endpoint from parser using index, not from cached pointer
-    if not FIsExecuting and Assigned(FParser) and Assigned(FParser.HttpFile) and
-       (Data^.Index >= 0) and (Data^.Index < Length(FParser.HttpFile.Endpoints)) then
+    if not FIsExecuting and Assigned(HttpFile) and
+       (Data^.Index >= 0) and (Data^.Index < Length(HttpFile.Endpoints)) then
     begin
-      Endpoint := FParser.HttpFile.Endpoints[Data^.Index];
+      Endpoint := HttpFile.Endpoints[Data^.Index];
       if Assigned(Endpoint) then
       begin
         NavigateToLine(Endpoint.Row);
@@ -1022,10 +1042,11 @@ begin
   end
   else if Data^.NodeType = 3 then // Error
   begin
-    if not FIsExecuting and Assigned(FParser) and Assigned(FParser.Errors) and
-       (Data^.Index >= 0) and (Data^.Index < FParser.Errors.Count) then
+    Errors := FParserWrapper.Errors;
+    if not FIsExecuting and Assigned(Errors) and
+       (Data^.Index >= 0) and (Data^.Index < Errors.Count) then
     begin
-      NavigateToLine(FParser.Errors[Data^.Index].Row);
+      NavigateToLine(Errors[Data^.Index].Row);
     end;
   end;
 end;
@@ -1077,8 +1098,11 @@ var
   I: Integer;
   StatusColor: TColor;
   Endpoint: TEndpoint;
+  HttpFile: THttpFile;
 begin
-  if not Assigned(FExecutor) or not Assigned(FExecutor.LastResponse) then
+  Response := FParserWrapper.LastResponse;
+  
+  if not Assigned(Response) then
   begin
     FResponseStatus.Visible := False;
     FResponseEditor.Lines.Clear;
@@ -1086,8 +1110,6 @@ begin
     FRequestEditor.Lines.Clear;
     Exit;
   end;
-  
-  Response := FExecutor.LastResponse;
   
   // Update status panel
   FStatusLabel.Caption := Format('  %d %s', [Response.StatusCode, Response.StatusText]);
@@ -1111,9 +1133,11 @@ begin
     FHeadersEditor.Lines.Add(Format('%s: %s', [Response.Headers[I].Name, Response.Headers[I].Value]));
   
   // Update request (if we have access to it)
-  if (FCurrentEndpointIndex >= 0) and (FCurrentEndpointIndex < Length(FParser.HttpFile.Endpoints)) then
+  HttpFile := FParserWrapper.HttpFile;
+  if Assigned(HttpFile) and (FCurrentEndpointIndex >= 0) and 
+     (FCurrentEndpointIndex < Length(HttpFile.Endpoints)) then
   begin
-    Endpoint := FParser.HttpFile.Endpoints[FCurrentEndpointIndex];
+    Endpoint := HttpFile.Endpoints[FCurrentEndpointIndex];
     FRequestEditor.Lines.Clear;
     FRequestEditor.Lines.Add(Format('%s %s %s', [Endpoint.Verb, Endpoint.Url, Endpoint.HttpRevision]));
     for I := 0 to High(Endpoint.RequestHeaders) do
