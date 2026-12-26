@@ -17,6 +17,11 @@
     Wrapper.Parse;
     // Access Wrapper.Parser, Wrapper.Executor as needed
     
+    // "# @prompt" variables: preset answers are used first, anything else is
+    // asked in an input dialog.
+    Wrapper.AddPromptAnswer('username', 'ann');       // every request
+    Wrapper.AddPromptAnswer('verify.otp', '123456');  // request "verify" only
+
     // Later, when source changes:
     Wrapper.SetInput(Editor.Lines.Text);
     Wrapper.Parse; // Responses are preserved automatically
@@ -28,9 +33,9 @@ unit HttpParserWrapper;
 interface
 
 uses
-  SysUtils, Classes,
+  SysUtils, Classes, Dialogs,
   HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
-  HttpFileResponses;
+  HttpFileResponses, HttpFilePrompts;
 
 type
   { THttpParserWrapper - manages parser and executor lifecycle }
@@ -41,9 +46,13 @@ type
     FInput: string;
     FBaseDirectory: string;
     FInitialized: Boolean;
+    FPromptMap: TMapPromptProvider;
+    FPromptProvider: IPromptProvider; // keeps FPromptMap alive
     
     procedure EnsureInitialized;
     procedure RecreateExecutor;
+    procedure AskUser(ASender: TObject; const AInfo: TPromptInfo;
+      var AValue: string; var ACancel: Boolean);
     
   public
     constructor Create;
@@ -57,6 +66,10 @@ type
     
     { Parse or re-parse the current input. Preserves stored responses. }
     procedure Parse;
+    
+    { Preset the answer of a "# @prompt" variable. AName is "name" for every
+      request or "request.name" for one request. Kept across re-parses. }
+    procedure AddPromptAnswer(const AName, AValue: string);
     
     { Execution methods }
     procedure ExecuteAt(AIndex: Integer);
@@ -81,6 +94,8 @@ implementation
 { THttpParserWrapper }
 
 constructor THttpParserWrapper.Create;
+var
+  Dialog: TCallbackPromptProvider;
 begin
   inherited Create;
   FParser := nil;
@@ -88,6 +103,12 @@ begin
   FInput := '';
   FBaseDirectory := '';
   FInitialized := False;
+  
+  FPromptMap := TMapPromptProvider.Create;
+  FPromptProvider := FPromptMap; // reference counted: never Free FPromptMap
+  Dialog := TCallbackPromptProvider.Create;
+  Dialog.OnAsk := @AskUser;
+  FPromptMap.Fallback := Dialog;
 end;
 
 destructor THttpParserWrapper.Destroy;
@@ -178,7 +199,31 @@ begin
   FreeAndNil(FExecutor);
   
   if Assigned(FParser) then
+  begin
     FExecutor := TCurlRequestExecutor.Create(FParser);
+    FExecutor.PromptProvider := FPromptProvider;
+  end;
+end;
+
+procedure THttpParserWrapper.AddPromptAnswer(const AName, AValue: string);
+begin
+  FPromptMap.Add(AName, AValue);
+end;
+
+procedure THttpParserWrapper.AskUser(ASender: TObject; const AInfo: TPromptInfo;
+  var AValue: string; var ACancel: Boolean);
+var
+  Title, Text: string;
+begin
+  if AInfo.RequestName <> '' then
+    Title := AInfo.RequestName
+  else
+    Title := 'Line ' + IntToStr(AInfo.RequestRow);
+  if AInfo.Description <> '' then
+    Text := AInfo.Description
+  else
+    Text := AInfo.Name;
+  ACancel := not InputQuery(Title, Text, AValue);
 end;
 
 function THttpParserWrapper.GetHttpFile: THttpFile;

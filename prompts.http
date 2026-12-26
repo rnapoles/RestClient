@@ -1,0 +1,24 @@
+# Prompt variables: the answers are asked just before the request is sent.
+#   RunHttpFile examples/prompts.http                     asks on the console
+#   RunHttpFile examples/prompts.http --var username=ann --var refCode=r42 --var otp=123456
+# An answer is used by this request only and overrides a file variable of the same name.
+# See docs/prompts.md for how to change the way the questions are asked.
+
+@baseUrl = http://127.0.0.1:8099
+@contentType = application/json
+@username = nobody
+
+###
+# @name verify
+# @prompt username
+# @prompt refCode Your reference code on the web page
+# @prompt otp Your one-time password
+# @assert status == 200
+# @assert body.$.user == '{{username}}' && body.$.ref == '{{refCode}}'
+POST {{baseUrl}}/verify-otp/{{refCode}}
+Content-Type: {{contentType}}
+
+{
+  "username": "{{username}}",
+  "otp": "{{otp}}"
+}
