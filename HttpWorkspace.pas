@@ -9,7 +9,8 @@ uses
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
   Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
-  UITheme, UIControls;
+  UITheme, UIControls, TabStrip, SearchBar, EditorSearch, RequestFilter,
+  ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -50,7 +51,10 @@ type
     FTabHeaders: TTabSheet;
     FTabRequest: TTabSheet;
     
-    FResponseEditor: TSynEdit;
+    FResponseViewer: TResponseViewerHost;
+    FFilterBar: TSearchBar;
+    FSearchBar: TSearchBar;
+    FSearch: TEditorSearch;
     FHeadersEditor: TSynEdit;
     FRequestEditor: TSynEdit;
     FDebugEditor: TListView;
@@ -63,9 +67,6 @@ type
     FInspectorStrip: TTabStrip;
     FStatusCode: Integer;
 
-    FJsonHighlighter: TSynJSONSyn;
-    FXmlHighlighter: TSynXMLSyn;
-    FHtmlHighlighter: TSynHTMLSyn;
 
     FResponseStatus: TPanel;
     FStatusLabel: TLabel;
@@ -76,6 +77,10 @@ type
     FOnError: TWorkspaceErrorEvent;
     
     procedure InitializeUI;
+    procedure ApplyRequestFilter(const AQuery: string);
+    procedure SelectFirstMatch(const AQuery: string; ABackwards: Boolean);
+    procedure SearchTyped(const AQuery: string);
+    procedure SearchStep(const AQuery: string; ABackwards: Boolean);
     procedure SetupColors;
     procedure SetupTreeView;
     procedure SetupEditor;
@@ -131,6 +136,8 @@ type
     procedure ExecuteCurrentRequest;
     procedure ExecuteAllRequests;
     procedure StopExecution;
+    procedure FocusSearch;
+    procedure FindAgain(ABackwards: Boolean);
     function GetEndpointIndexAtCursor: Integer; // -1 if cursor is not inside any endpoint
     
     procedure ShowExplorer(AVisible: Boolean);
@@ -187,6 +194,8 @@ end;
 destructor THttpWorkspace.Destroy;
 begin
   FParserWrapper.Free;
+  FSearch.Free;
+  FResponseViewer.Free;
   inherited Destroy;
 end;
 
@@ -355,6 +364,13 @@ begin
   FExplorerHeader.Parent := FExplorerPanel;
   FExplorerHeader.Caption := 'Requests';
 
+  FFilterBar := TSearchBar.CreateWithHint(Self, 'Filter requests');
+  FFilterBar.Parent := FExplorerPanel;
+  FFilterBar.Top := FExplorerHeader.Height;
+  FFilterBar.Align := alTop;
+  FFilterBar.OnQuery := @ApplyRequestFilter;
+  FFilterBar.OnSearch := @SelectFirstMatch;
+
   // Tree view
   FTreeView := TLazVirtualStringTree.Create(Self);
   FTreeView.Parent := FExplorerPanel;
@@ -412,6 +428,13 @@ begin
   FEditorHeader.Parent := FEditorPanel;
   FEditorHeader.Caption := 'Source';
 
+  FSearchBar := TSearchBar.CreateWithHint(Self,
+    'Search text (Enter: next, Shift+Enter: previous)');
+  FSearchBar.Parent := FEditorPanel;
+  FSearchBar.Align := alBottom;
+  FSearchBar.OnQuery := @SearchTyped;
+  FSearchBar.OnSearch := @SearchStep;
+
   // Editor
   FEditor := TSynEdit.Create(Self);
   FEditor.Parent := FEditorPanel;
@@ -426,6 +449,7 @@ begin
   FHighlighter := TSynHttpSyn.Create(Self);
   FEditor.Highlighter := FHighlighter;
   FEditorHeader.Pane := FEditor;
+  FSearch := TEditorSearch.Create(FEditor);
 end;
 
 procedure THttpWorkspace.SetEditorTitle(const ATitle: string);
@@ -489,10 +513,10 @@ begin
   FInspectorStrip.Pages := FInspectorTabs;
 
   FTabResponse := NewTab('Response');
-  FResponseEditor := NewViewer(FTabResponse);
-  FJsonHighlighter := TSynJSONSyn.Create(Self);
-  FXmlHighlighter:= TSynXMLSyn.Create(Self);
-  FHtmlHighlighter:= TSynHTMLSyn.Create(Self);
+  FResponseViewer := TResponseViewerHost.Create;
+  FResponseViewer.Register(TImageResponseViewer.CreateIn(Self, FTabResponse));
+  FResponseViewer.Register(THexResponseViewer.CreateIn(Self, FTabResponse));
+  FResponseViewer.Register(TTextResponseViewer.CreateIn(Self, FTabResponse));
 
   FTabHeaders := NewTab('Headers');
   FHeadersEditor := NewViewer(FTabHeaders);
@@ -548,16 +572,14 @@ procedure THttpWorkspace.ApplyTheme;
 begin
   SetupColors;
   StyleHighlighter(FHighlighter);
-  StyleHighlighter(FJsonHighlighter);
-  StyleHighlighter(FXmlHighlighter);
-  StyleHighlighter(FHtmlHighlighter);
   StyleEditor(FEditor);
-  StyleEditor(FResponseEditor);
+  FResponseViewer.ApplyTheme;
+  FFilterBar.ApplyTheme;
+  FSearchBar.ApplyTheme;
   StyleEditor(FHeadersEditor);
   StyleEditor(FRequestEditor);
   StyleNativeWindow(FTreeView);
   StyleNativeWindow(FEditor);
-  StyleNativeWindow(FResponseEditor);
   StyleNativeWindow(FHeadersEditor);
   StyleNativeWindow(FRequestEditor);
   StyleNativeWindow(FDebugEditor);
@@ -856,23 +878,11 @@ end;
 
 procedure THttpWorkspace.OnRequestExecuted(ASender: TObject;
   const ARequestName: string; AResponse: THttpResponse);
-var
-  hasHeader: Boolean;
-  header: string;
 begin
   FIsExecuting := False;
   
   if Assigned(AResponse) then
   begin
-
-    header:= '';
-    AResponse.FindHeader('content-type', header);
-
-    if ContainsText(header, 'json') then FResponseEditor.Highlighter := FJsonHighlighter
-    else if ContainsText(header, 'xml') then FResponseEditor.Highlighter := FXmlHighlighter
-    else if ContainsText(header, 'html') then FResponseEditor.Highlighter := FHtmlHighlighter
-    else FResponseEditor.Highlighter := nil;
-
 
     AddDebugMessage(Format('Request "%s" completed: %d %s',
       [ARequestName, AResponse.StatusCode, AResponse.StatusText]), hsInfo);
@@ -936,9 +946,67 @@ begin
       FTreeView.RootNodeCount := 1; // One root node
     end;
     FTreeView.FullExpand();
+    ApplyRequestFilter(FFilterBar.Query);
   finally
     FTreeView.EndUpdate;
   end;
+end;
+
+procedure THttpWorkspace.ApplyRequestFilter(const AQuery: string);
+var
+  Node: PVirtualNode;
+  HttpFile: THttpFile;
+begin
+  HttpFile := FParserWrapper.HttpFile;
+  if (HttpFile = nil) or (FTreeView.GetFirst = nil) then Exit;
+  Node := FTreeView.GetFirstChild(FTreeView.GetFirst);
+  while Node <> nil do
+  begin
+    // children past the requests are parse errors: always shown
+    if Node^.Index < Cardinal(Length(HttpFile.Endpoints)) then
+      FTreeView.IsVisible[Node] :=
+        TRequestFilter.Matches(HttpFile.Endpoints[Node^.Index], AQuery);
+    Node := FTreeView.GetNextSibling(Node);
+  end;
+end;
+
+procedure THttpWorkspace.SelectFirstMatch(const AQuery: string; ABackwards: Boolean);
+var
+  Node: PVirtualNode;
+begin
+  if FTreeView.GetFirst = nil then Exit;
+  Node := FTreeView.GetFirstChild(FTreeView.GetFirst);
+  while (Node <> nil) and not FTreeView.IsVisible[Node] do
+    Node := FTreeView.GetNextSibling(Node);
+  if Node = nil then
+  begin
+    FFilterBar.ShowFound(False);
+    Exit;
+  end;
+  FTreeView.SetFocus;
+  FTreeView.ClearSelection;
+  FTreeView.FocusedNode := Node;
+  FTreeView.Selected[Node] := True;
+end;
+
+procedure THttpWorkspace.SearchTyped(const AQuery: string);
+begin
+  FSearchBar.ShowFound(FSearch.FindFirst(AQuery));
+end;
+
+procedure THttpWorkspace.SearchStep(const AQuery: string; ABackwards: Boolean);
+begin
+  FSearchBar.ShowFound(FSearch.FindNext(AQuery, ABackwards));
+end;
+
+procedure THttpWorkspace.FocusSearch;
+begin
+  FSearchBar.Activate;
+end;
+
+procedure THttpWorkspace.FindAgain(ABackwards: Boolean);
+begin
+  FSearchBar.Search(ABackwards);
 end;
 
 procedure THttpWorkspace.TreeViewInitNode(Sender: TBaseVirtualTree;
@@ -1127,6 +1195,7 @@ var
   I: Integer;
   HttpFile: THttpFile;
   Errors: THttpParseErrorList;
+  ContentType: string;
 begin
   if Node = nil then
     Exit;
@@ -1177,14 +1246,17 @@ begin
         // RESPONSE TAB - Show stored response if available
         if Endpoint.ResponseStatusCode > 0 then
         begin
-          FResponseEditor.Lines.Text := Endpoint.ResponseBody;
+          ContentType := '';
+          for I := 0 to High(Endpoint.ResponseHeaders) do
+            if SameText(Endpoint.ResponseHeaders[I].Name, 'content-type') then
+              ContentType := Endpoint.ResponseHeaders[I].Value;
+          FResponseViewer.Show(ContentType, Endpoint.ResponseBody);
           
           ShowStatus(Endpoint.ResponseStatusCode, Endpoint.ResponseStatusText);
         end
         else
         begin
-          FResponseEditor.Lines.Clear;
-          FResponseEditor.Lines.Add('(No response stored for this request)');
+          FResponseViewer.ShowMessageText('(No response stored for this request)');
           FResponseStatus.Visible := False;
         end;
         
@@ -1270,13 +1342,14 @@ var
   I: Integer;
   Endpoint: TEndpoint;
   HttpFile: THttpFile;
+  ContentType: string;
 begin
   Response := FParserWrapper.LastResponse;
   
   if not Assigned(Response) then
   begin
     FResponseStatus.Visible := False;
-    FResponseEditor.Lines.Clear;
+    FResponseViewer.Clear;
     FHeadersEditor.Lines.Clear;
     FRequestEditor.Lines.Clear;
     Exit;
@@ -1285,7 +1358,9 @@ begin
   ShowStatus(Response.StatusCode, Response.StatusText);
   
   // Update response body
-  FResponseEditor.Lines.Text := Response.Body;
+  ContentType := '';
+  Response.FindHeader('content-type', ContentType);
+  FResponseViewer.Show(ContentType, Response.Body);
   
   // Update headers
   FHeadersEditor.Lines.Clear;

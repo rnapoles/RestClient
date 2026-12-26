@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
-  HttpWorkspace, HttpFileAST, UITheme, UIControls;
+  HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon;
 
 type
 
@@ -178,6 +178,8 @@ type
     procedure HandleShow(Sender: TObject);
     function PromptSaveChanges(AWorkspace: THttpWorkspace): Boolean;
     procedure CloseWorkspace(AIndex: Integer);
+    procedure CloseTab(AIndex: Integer);
+    procedure LoadCloseIcon;
     
   public
     property CurrentWorkspace: THttpWorkspace read GetCurrentWorkspace;
@@ -319,7 +321,7 @@ begin
   AddButton(ActFileOpen, 'Open', 1);
   AddButton(ActFileSave, 'Save', 2);
   Inc(X, Scale96ToForm(16));
-  AddButton(ActRequestRun, 'Run', -1, True);
+  AddButton(ActRequestRun, 'Run', 3);
   AddButton(ActRequestRunAll, 'Run all', 4);
   AddButton(ActRequestStop, 'Stop', 5);
   Inc(X, Scale96ToForm(16));
@@ -345,6 +347,8 @@ begin
   FTabStrip.Top := FHeaderBar.Height;
   FTabStrip.Align := alTop;
   FTabStrip.Pages := TabControl;
+  FTabStrip.OnCloseTab := @CloseTab;
+  LoadCloseIcon;
   TabControl.ShowTabs := False;
   TabControl.TabStop := False;
 
@@ -494,6 +498,8 @@ begin
       TabControl.ActivePageIndex := (TabControl.ActivePageIndex + 1) mod Count;
     TabControlChange(TabControl);
   end
+  else if (Key = VK_F3) and (CurrentWorkspace <> nil) then
+    CurrentWorkspace.FindAgain(ssShift in Shift)
   else if (Key = VK_T) and (Shift = [ssCtrl, ssShift]) then
     ThemeButtonClick(nil)
   else
@@ -854,20 +860,40 @@ begin
 end;
 
 procedure TMainForm.ActFileCloseExecute(Sender: TObject);
+begin
+  if Assigned(CurrentWorkspace) then
+    CloseTab(TabControl.ActivePageIndex);
+end;
+
+procedure TMainForm.CloseTab(AIndex: Integer);
 var
   Workspace: THttpWorkspace;
 begin
-  Workspace := CurrentWorkspace;
+  Workspace := GetWorkspace(AIndex);
   if not Assigned(Workspace) then
     Exit;
-  
-  if Workspace.Modified then
-  begin
-    if not PromptSaveChanges(Workspace) then
-      Exit;
+  if Workspace.Modified and not PromptSaveChanges(Workspace) then
+    Exit;
+  CloseWorkspace(AIndex);
+  FTabStrip.Invalidate;
+end;
+
+{ images/close.png beside the program replaces the drawn close icon }
+procedure TMainForm.LoadCloseIcon;
+var
+  FileName: string;
+  Picture: TPicture;
+begin
+  FileName := ExtractFilePath(Application.ExeName) + 'images' + PathDelim + 'close.png';
+  if not FileExists(FileName) then
+    Exit;
+  Picture := TPicture.Create;
+  try
+    Picture.LoadFromFile(FileName);
+    FTabStrip.CloseIcon := TBitmapCloseIcon.Create(Picture.Graphic);
+  finally
+    Picture.Free;
   end;
-  
-  CloseWorkspace(TabControl.ActivePageIndex);
 end;
 
 procedure TMainForm.ActFileExitExecute(Sender: TObject);
@@ -929,9 +955,7 @@ begin
   Workspace := CurrentWorkspace;
   if Assigned(Workspace) then
   begin
-    // TSynEdit doesn't have SearchEngine in this version
-    // User can use Ctrl+F in the IDE or we'd need to implement a dialog
-    ShowMessage('Find: Use Ctrl+F when focus is in the editor');
+    Workspace.FocusSearch;
   end;
 end;
 
