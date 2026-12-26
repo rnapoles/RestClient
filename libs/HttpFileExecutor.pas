@@ -2,10 +2,14 @@
 
   IRequestExecutor is what callers depend on. TRequestExecutor is the template:
   for each request it
-    1. checks that every response the request refers to is already stored
+    0. asks its "# @prompt" questions through PromptProvider (the answers are used for
+       this request only and removed afterwards)
+    1. checks that every response the request refers to is stored and that
+       its selector matched (the error says which of the two failed)
     2. builds a transport neutral THttpRequestMessage from the endpoint
     3. hands it to DoSend (the only method a concrete executor implements)
-    4. stores the response under the request name (Parser.Responses)
+    4. stores the response under the request name (Parser.Responses) and checks the
+       request's "# @assert" lines against it (LastAssertions, FailedAssertionCount)
     5. parses the file again so the next request resolves
        name.response.headers.X / name.response.body.$.id
   A new transport (libcurl, Indy, Synapse, a test double) is one subclass
@@ -24,10 +28,14 @@ interface
 
 uses
   SysUtils, Classes, HttpFileAST, HttpFileResponses, HttpFileReferences,
-  HttpFileParser;
+  HttpFileAssertions, HttpFilePrompts, HttpFileParser;
 
 type
   ERequestExecutor = class(Exception);
+  { raised after a request whose assertions failed, when StopOnAssertionFailure is set }
+  EAssertionFailed = class(ERequestExecutor);
+  { the person cancelled a "# @prompt" question: the request was not sent }
+  EPromptCancelled = class(ERequestExecutor);
 
   { Everything a transport needs; values are fully resolved. }
   THttpRequestMessage = record
@@ -55,6 +63,11 @@ type
     FParser: THttpFileParser;
     FLastResponse: THttpResponse;
     FOnExecuted: TRequestExecutedEvent;
+    FLastAssertions: TAssertionResultArray;
+    FFailedAssertions: Integer;
+    FStopOnAssertionFailure: Boolean;
+    FPromptProvider: IPromptProvider;
+    procedure AskPrompts(AIndex: Integer; AEndpoint: TEndpoint);
     procedure EnsureResolved(AEndpoint: TEndpoint);
     function IndexOfRequest(const ARequestName: string): Integer;
   protected
@@ -72,6 +85,16 @@ type
     { the response of the latest Execute call; valid until the next one }
     property LastResponse: THttpResponse read FLastResponse;
     property OnExecuted: TRequestExecutedEvent read FOnExecuted write FOnExecuted;
+    { the "# @assert" results of the latest request; set before OnExecuted is raised }
+    property LastAssertions: TAssertionResultArray read FLastAssertions;
+    { failed assertions since the executor was created }
+    property FailedAssertionCount: Integer read FFailedAssertions;
+    { raise EAssertionFailed after a request with a failed assertion (default False:
+      the failures are only counted and reported) }
+    property StopOnAssertionFailure: Boolean read FStopOnAssertionFailure write FStopOnAssertionFailure;
+    { who answers the "# @prompt" questions of a request just before it is sent (console,
+      dialog, preset values ...); without one a request that has prompts is rejected }
+    property PromptProvider: IPromptProvider read FPromptProvider write FPromptProvider;
   end;
 
 function BuildRequestMessage(AEndpoint: TEndpoint; const ABaseDirectory: string): THttpRequestMessage;
@@ -176,13 +199,37 @@ begin
 end;
 
 procedure TRequestExecutor.EnsureResolved(AEndpoint: TEndpoint);
-  procedure Check(const AWhere, AText: string);
+  function ReasonFor(const ARaw: string): string;
+  var
+    I: Integer;
   begin
-    if HasRequestReference(FParser.HttpFile, AText) then
+    Result := '';
+    for I := 0 to FParser.Errors.Count - 1 do
+      if (FParser.Errors[I].Rule = 'RequestReference') and (FParser.Errors[I].Token = ARaw) then
+      begin
+        Result := FParser.Errors[I].Message;
+        Exit;
+      end;
+  end;
+  procedure Check(const AWhere, AText: string);
+  var
+    Raw, Reason: string;
+    Ref: TRequestReference;
+  begin
+    if not FirstRequestReference(FParser.HttpFile, AText, Raw, Ref) then
+      Exit;
+    if FParser.Responses.Find(Ref.RequestName) = nil then
       raise ERequestExecutor.CreateFmt(
-        'Request "%s" (line %d) uses a response that is not available yet (%s: %s). ' +
-        'Execute the request it refers to first.',
-        [AEndpoint.Name, AEndpoint.Row, AWhere, AText]);
+        'Request "%s" (line %d) uses the response of "%s", which has not been executed yet ' +
+        '(%s: %s). Execute "%s" first.',
+        [AEndpoint.Name, AEndpoint.Row, Ref.RequestName, AWhere, AText, Ref.RequestName]);
+    // the response is stored, so the selector itself failed
+    Reason := ReasonFor(Raw);
+    if Reason = '' then
+      Reason := 'the selector did not match';
+    raise ERequestExecutor.CreateFmt(
+      'Request "%s" (line %d): %s could not be resolved although "%s" was executed: %s',
+      [AEndpoint.Name, AEndpoint.Row, Raw, Ref.RequestName, Reason]);
   end;
 var
   I: Integer;
@@ -194,30 +241,85 @@ begin
     Check('body', AEndpoint.RequestBody);
 end;
 
+procedure TRequestExecutor.AskPrompts(AIndex: Integer; AEndpoint: TEndpoint);
+var
+  I: Integer;
+  Info: TPromptInfo;
+  Value: string;
+begin
+  if FPromptProvider = nil then
+    raise ERequestExecutor.CreateFmt(
+      'Request "%s" (line %d) asks for input (%s) but no PromptProvider is set',
+      [AEndpoint.Name, AEndpoint.Row, AEndpoint.Prompts[0].Name]);
+  FParser.PromptValues.Clear(AIndex);
+  for I := 0 to High(AEndpoint.Prompts) do
+  begin
+    Info.RequestName := AEndpoint.Name;
+    Info.RequestIndex := AIndex;
+    Info.RequestRow := AEndpoint.Row;
+    Info.Name := AEndpoint.Prompts[I].Name;
+    Info.Description := AEndpoint.Prompts[I].Description;
+    if not FPromptProvider.Ask(Info, Value) then
+      raise EPromptCancelled.CreateFmt('Input for "%s" of request "%s" was cancelled',
+        [Info.Name, AEndpoint.Name]);
+    FParser.PromptValues.Put(AIndex, Info.Name, Value);
+  end;
+end;
+
 function TRequestExecutor.ExecuteAt(AIndex: Integer): THttpResponse;
 var
   Endpoint: TEndpoint;
   RequestName: string;
   Received: THttpResponse;
+  Evaluator: TAssertionEvaluator;
+  Prompted: Boolean;
 begin
   if (AIndex < 0) or (AIndex > High(FParser.HttpFile.Endpoints)) then
     raise ERequestExecutor.CreateFmt('Request index %d is out of range', [AIndex]);
   Endpoint := FParser.HttpFile.Endpoints[AIndex];
   RequestName := Endpoint.Name;
-  EnsureResolved(Endpoint);
+  FLastAssertions := nil;
+  Prompted := Length(Endpoint.Prompts) > 0;
+  try
+    if Prompted then
+    begin
+      AskPrompts(AIndex, Endpoint);
+      FParser.Parse; // the request now reads the answers (they override variables)
+      Endpoint := FParser.HttpFile.Endpoints[AIndex];
+    end;
+    EnsureResolved(Endpoint);
 
-  Received := DoSend(BuildRequestMessage(Endpoint, FParser.BaseDirectory));
-  if Received = nil then
-    raise ERequestExecutor.CreateFmt('The transport returned no response for "%s"', [RequestName]);
-  FLastResponse.Free;
-  FLastResponse := Received;
+    Received := DoSend(BuildRequestMessage(Endpoint, FParser.BaseDirectory));
+    if Received = nil then
+      raise ERequestExecutor.CreateFmt('The transport returned no response for "%s"', [RequestName]);
+    FLastResponse.Free;
+    FLastResponse := Received;
 
-  if RequestName <> '' then
-    FParser.Responses.Put(RequestName).Assign(FLastResponse);
+    if RequestName <> '' then
+      FParser.Responses.Put(RequestName).Assign(FLastResponse);
+
+    // the assertions of this request, before the parse below recreates the endpoint objects
+    Evaluator := TAssertionEvaluator.Create(FParser.AssertionFunctions);
+    try
+      FLastAssertions := Evaluator.EvaluateEndpoint(Endpoint, FLastResponse);
+    finally
+      Evaluator.Free;
+    end;
+    Inc(FFailedAssertions, AssertionFailureCount(FLastAssertions));
+  finally
+    if Prompted then
+    begin
+      FParser.PromptValues.Clear(AIndex); // the answers are never kept, not even after an error
+      FParser.Invalidate;
+    end;
+  end;
   FParser.Parse; // the endpoint objects are recreated: do not touch Endpoint below
 
   if Assigned(FOnExecuted) then
     FOnExecuted(Self, RequestName, FLastResponse);
+  if FStopOnAssertionFailure and (AssertionFailureCount(FLastAssertions) > 0) then
+    raise EAssertionFailed.CreateFmt('%d assertion(s) of request "%s" failed',
+      [AssertionFailureCount(FLastAssertions), RequestName]);
   Result := FLastResponse;
 end;
 

@@ -21,7 +21,7 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <TopLine Value="178"/>
-        <CursorPos Y="214"/>
+        <CursorPos X="8" Y="188"/>
         <UsageCount Value="36"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -29,10 +29,9 @@
       <Unit>
         <Filename Value="HttpWorkspace.pas"/>
         <IsPartOfProject Value="True"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="1"/>
+        <EditorIndex Value="2"/>
         <TopLine Value="185"/>
-        <CursorPos X="21" Y="209"/>
+        <CursorPos X="18" Y="198"/>
         <UsageCount Value="36"/>
         <Loaded Value="True"/>
       </Unit>
@@ -85,7 +84,7 @@
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileExecutor.pas"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="15"/>
         <CursorPos Y="182"/>
         <UsageCount Value="16"/>
@@ -149,10 +148,12 @@
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="64"/>
-        <CursorPos X="65" Y="76"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="1"/>
+        <TopLine Value="137"/>
+        <CursorPos X="25" Y="152"/>
         <UsageCount Value="11"/>
+        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="SynHighlighterJSON.pas"/>
@@ -186,18 +187,6 @@
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="209" Column="21" TopLine="191"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="216" Column="23" TopLine="192"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="223" Column="28" TopLine="199"/>
-      </Position>
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="231" Column="22" TopLine="207"/>
@@ -305,6 +294,18 @@
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="201" Column="30" TopLine="179"/>
+      </Position>
+      <Position>
+        <Filename Value="MainFormUnit.pas"/>
+        <Caret Line="188" Column="8" TopLine="178"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpParserWrapper.pas"/>
+        <Caret Line="142" Column="28" TopLine="122"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpParserWrapper.pas"/>
+        <Caret Line="135" Column="22" TopLine="120"/>
       </Position>
     </JumpHistory>
     <RunParams>

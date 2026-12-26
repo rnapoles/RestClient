@@ -22,6 +22,8 @@ type
     tkSeparator,         // ### title
     tkComment,           // # text   or   // text
     tkMetaName,          // # @name value   /   # @name = value
+    tkMetaAssert,        // # @assert expression
+    tkMetaPrompt,        // # @prompt name [description]
     tkVariableDecl,      // @name = value
     tkRequestLine,       // VERB url [HTTP/x]   or   http(s)://url
     tkQueryContinuation, // indented ?a=b / &c=d
@@ -68,7 +70,8 @@ type
     function TryScanRequestLine(var AToken: THttpToken): Boolean;
     function TryScanHeader(var AToken: THttpToken): Boolean;
   public
-    constructor Create(const AInput: string);
+    { AFirstRow is the row number of the first line (used when lexing a part of a file) }
+    constructor Create(const AInput: string; AFirstRow: Integer = 1);
     { character primitives }
     function AtEnd: Boolean;
     function PeekChar(AOffset: Integer = 0): Char;
@@ -138,7 +141,7 @@ end;
 
 { THttpFileLexer }
 
-constructor THttpFileLexer.Create(const AInput: string);
+constructor THttpFileLexer.Create(const AInput: string; AFirstRow: Integer);
 begin
   inherited Create;
   FInput := AInput;
@@ -151,7 +154,7 @@ begin
   {$ENDIF}
   FLen := Length(FInput);
   FPos := 1;
-  FRow := 1;
+  FRow := AFirstRow;
   FCol := 1;
 end;
 
@@ -327,6 +330,7 @@ end;
 procedure THttpFileLexer.ScanComment(var AToken: THttpToken);
 var
   Text, Rest: string;
+  Skipped, NameLen: Integer;
 begin
   if PeekChar = '#' then
     ConsumeChar
@@ -345,6 +349,30 @@ begin
       Rest := Trim(Copy(Rest, 2, MaxInt));
     AToken.Kind := tkMetaName;
     AToken.Name := Rest;
+  end
+  else if (Copy(Text, 1, 7) = '@assert') and ((Length(Text) = 7) or IsBlankChar(Text[8])) then
+  begin
+    Rest := Copy(Text, 8, MaxInt);
+    Skipped := 0;
+    while (Skipped < Length(Rest)) and IsBlankChar(Rest[Skipped + 1]) do
+      Inc(Skipped);
+    AToken.Kind := tkMetaAssert;
+    AToken.Value := Trim(Rest);
+    AToken.ValueCol := AToken.ValueCol + 7 + Skipped; // column of the expression
+  end
+  else if (Copy(Text, 1, 7) = '@prompt') and ((Length(Text) = 7) or IsBlankChar(Text[8])) then
+  begin
+    Rest := Copy(Text, 8, MaxInt);
+    Skipped := 0;
+    while (Skipped < Length(Rest)) and IsBlankChar(Rest[Skipped + 1]) do
+      Inc(Skipped);
+    NameLen := 0;
+    while (Skipped + NameLen < Length(Rest)) and not IsBlankChar(Rest[Skipped + NameLen + 1]) do
+      Inc(NameLen);
+    AToken.Kind := tkMetaPrompt;
+    AToken.Name := Copy(Rest, Skipped + 1, NameLen);                    // the variable
+    AToken.Value := Trim(Copy(Rest, Skipped + NameLen + 1, MaxInt));   // the description
+    AToken.ValueCol := AToken.ValueCol + 7 + Skipped;                   // column of the name
   end;
 end;
 

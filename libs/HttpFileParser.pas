@@ -31,24 +31,54 @@ interface
 
 uses
   SysUtils, Classes, HttpFileLexer, HttpFileAST, HttpFileFunctions,
-  HttpFileInterpolator, HttpFileResponses, HttpFileScripting;
+  HttpFileInterpolator, HttpFileResponses, HttpFileScripting, HttpFileAssertions, HttpFilePrompts;
 
 type
+  { an "# @assert" line waiting for the request that follows it }
+  TPendingAssertion = record
+    Expression: string;
+    Row: Integer;
+    Column: Integer;
+    ExpressionColumn: Integer;
+  end;
+
+  { an "# @prompt" line waiting for the request that follows it }
+  TPendingPrompt = record
+    Name: string;
+    Description: string;
+    Row: Integer;
+    Column: Integer;
+    NameColumn: Integer;
+  end;
+
   THttpFileParser = class
-  private
+  protected
     FInput: string;
+    FFile: THttpFile;
+    FErrors: THttpParseErrorList;
+    FParsed: Boolean;
+    { Syntax pass only: lexes and parses AText into AFile / AErrors; rows count
+      from AFirstRow. Nothing is resolved. }
+    procedure ParseSyntax(const AText: string; AFirstRow: Integer; AFile: THttpFile;
+      AErrors: THttpParseErrorList);
+    { second pass over the whole file: variables, functions, references, bound responses }
+    procedure Resolve;
+    procedure ReplaceHttpFile(AFile: THttpFile); // frees the current file, takes AFile (may be nil)
+    procedure FinishParse; // Resolve, sort the diagnostics, mark as parsed
+  private
     FLexer: THttpFileLexer;
     FToken: THttpToken;
     FTokenIndex: Integer;
-    FFile: THttpFile;
-    FErrors: THttpParseErrorList;
     FFunctions: THttpFunctionRegistry;
     FContext: THttpFunctionContext;
     FResponses: THttpResponseStore;
     FObjects: TScriptObjectRegistry;
-    FParsed: Boolean;
     FPendingName: string;
     FPendingTitle: string;
+    FPending: array of TPendingAssertion;
+    FPendingPrompts: array of TPendingPrompt;
+    FPromptValues: THttpPromptValueStore;
+    FAssertFunctions: TAssertFunctionRegistry;
     function GetHttpFile: THttpFile;
     function GetErrors: THttpParseErrorList;
     function GetBaseDirectory: string;
@@ -73,13 +103,17 @@ type
     function ParseHeader(AEndpoint: TEndpoint): TRequestHeader;
     procedure ParseBody(AEndpoint: TEndpoint);
     procedure ParseScript;
-    procedure Resolve;
+    procedure ParseAssertion;
+    procedure ParsePrompt;
+    procedure DropPendingMeta;
   public
     constructor Create(const AInput: string);
     constructor CreateFromFile(const AFileName: string);
     destructor Destroy; override;
     { Parses (again) the input. HttpFile / Errors call it on first access. }
-    procedure Parse;
+    procedure Parse; virtual;
+    { the next access to HttpFile / Errors parses again (after changing PromptValues, Responses, ...) }
+    procedure Invalidate;
     property HttpFile: THttpFile read GetHttpFile;
     property Errors: THttpParseErrorList read GetErrors;
     { register custom functions here before parsing }
@@ -91,6 +125,11 @@ type
     property Responses: THttpResponseStore read FResponses;
     { objects readable from expressions (RTTI): Scripting.RegisterObject('app', Obj) }
     property Scripting: TScriptObjectRegistry read FObjects;
+    { functions usable in "# @assert" lines ($isset, $count, ...); register more here }
+    property AssertionFunctions: TAssertFunctionRegistry read FAssertFunctions;
+    { answers to "# @prompt" lines of the request being sent, by request index.
+      TRequestExecutor fills and clears them; set them yourself to resolve a request by hand. }
+    property PromptValues: THttpPromptValueStore read FPromptValues;
     { directory of the .env file used by $dotenv }
     property BaseDirectory: string read GetBaseDirectory write SetBaseDirectory;
   end;
@@ -117,6 +156,8 @@ begin
   FContext := THttpFunctionContext.Create;
   FResponses := THttpResponseStore.Create;
   FObjects := TScriptObjectRegistry.Create;
+  FAssertFunctions := TAssertFunctionRegistry.Create(True);
+  FPromptValues := THttpPromptValueStore.Create;
 end;
 
 constructor THttpFileParser.CreateFromFile(const AFileName: string);
@@ -141,6 +182,8 @@ destructor THttpFileParser.Destroy;
 begin
   FLexer.Free;
   FFile.Free;
+  FPromptValues.Free;
+  FAssertFunctions.Free;
   FObjects.Free;
   FResponses.Free;
   FContext.Free;
@@ -173,21 +216,60 @@ begin
   Result := FErrors;
 end;
 
-procedure THttpFileParser.Parse;
+procedure THttpFileParser.ParseSyntax(const AText: string; AFirstRow: Integer;
+  AFile: THttpFile; AErrors: THttpParseErrorList);
+var
+  SavedFile: THttpFile;
+  SavedErrors: THttpParseErrorList;
 begin
-  FreeAndNil(FLexer);
-  FreeAndNil(FFile);
-  FErrors.Clear;
-  FPendingName := '';
-  FPendingTitle := '';
-  FTokenIndex := 0;
-  FFile := THttpFile.Create;
-  FLexer := THttpFileLexer.Create(FInput);
-  FToken := FLexer.NextToken;
-  ParseHttpFile;
+  SavedFile := FFile;
+  SavedErrors := FErrors;
+  FFile := AFile;
+  FErrors := AErrors;
+  try
+    FreeAndNil(FLexer);
+    FPendingName := '';
+    FPendingTitle := '';
+    FTokenIndex := 0;
+    FPending := nil;
+    FPendingPrompts := nil;
+    FLexer := THttpFileLexer.Create(AText, AFirstRow);
+    FToken := FLexer.NextToken;
+    ParseHttpFile;
+    DropPendingMeta; // assertions at the end are not followed by a request
+  finally
+    FFile := SavedFile;
+    FErrors := SavedErrors;
+  end;
+end;
+
+procedure THttpFileParser.ReplaceHttpFile(AFile: THttpFile);
+begin
+  if FFile <> AFile then
+  begin
+    FFile.Free;
+    FFile := AFile;
+  end;
+end;
+
+procedure THttpFileParser.FinishParse;
+begin
   Resolve;
   FErrors.SortByPosition;
   FParsed := True;
+end;
+
+procedure THttpFileParser.Invalidate;
+begin
+  FParsed := False;
+end;
+
+procedure THttpFileParser.Parse;
+begin
+  FErrors.Clear;
+  ReplaceHttpFile(THttpFile.Create);
+  ParseSyntax(FInput, 1, FFile, FErrors);
+  FinishParse;
 end;
 
 procedure THttpFileParser.Resolve;
@@ -195,7 +277,7 @@ var
   Interpolator: THttpInterpolator;
 begin
   Interpolator := THttpInterpolator.Create(FFile, FFunctions, FContext, FErrors,
-    FResponses, FObjects);
+    FResponses, FObjects, FPromptValues);
   try
     Interpolator.Apply;
   finally
@@ -247,9 +329,12 @@ procedure THttpFileParser.Synchronize(AStartIndex: Integer);
 begin
   if FTokenIndex = AStartIndex then
     Advance; // guarantee progress
-  while not (FToken.Kind in [tkEOF, tkSeparator, tkMetaName, tkVariableDecl,
+  while not (FToken.Kind in [tkEOF, tkSeparator, tkMetaName, tkMetaAssert, tkMetaPrompt, tkVariableDecl,
     tkRequestLine]) do
-    Advance;
+    if FToken.Kind = tkScript then
+      ParseScript // skips the whole script block, so it is never read as requests
+    else
+      Advance;
 end;
 
 { grammar }
@@ -280,6 +365,8 @@ begin
     tkBlank, tkComment: Advance;
     tkSeparator: ParseSeparator;
     tkMetaName: ParseMetaName;
+    tkMetaAssert: ParseAssertion;
+    tkMetaPrompt: ParsePrompt;
     tkVariableDecl: ParseVariableDecl;
     tkRequestLine: ParseEndpoint;
     tkScript: ParseScript;
@@ -290,6 +377,7 @@ end;
 
 procedure THttpFileParser.ParseSeparator;
 begin
+  DropPendingMeta;
   FPendingName := '';
   FPendingTitle := FToken.Value;
   Advance;
@@ -340,6 +428,10 @@ begin
 end;
 
 procedure THttpFileParser.ParseRequestLine(AEndpoint: TEndpoint);
+var
+  I: Integer;
+  Assertion: TAssertion;
+  Prompt: TPrompt;
 begin
   AEndpoint.Verb := FToken.Name;
   AEndpoint.RawUrl := FToken.Value;
@@ -355,7 +447,103 @@ begin
     AEndpoint.Name := FPendingTitle;
   FPendingName := '';
   FPendingTitle := '';
+  for I := 0 to High(FPending) do
+  begin
+    Assertion := AEndpoint.AddAssertion;
+    Assertion.RawExpression := FPending[I].Expression;
+    Assertion.Expression := FPending[I].Expression;
+    Assertion.Row := FPending[I].Row;
+    Assertion.Column := FPending[I].Column;
+    Assertion.ExpressionColumn := FPending[I].ExpressionColumn;
+  end;
+  FPending := nil;
+  for I := 0 to High(FPendingPrompts) do
+  begin
+    Prompt := AEndpoint.AddPrompt;
+    Prompt.Name := FPendingPrompts[I].Name;
+    Prompt.Description := FPendingPrompts[I].Description;
+    Prompt.Row := FPendingPrompts[I].Row;
+    Prompt.Column := FPendingPrompts[I].Column;
+    Prompt.NameColumn := FPendingPrompts[I].NameColumn;
+  end;
+  FPendingPrompts := nil;
   Advance;
+end;
+
+procedure THttpFileParser.ParsePrompt;
+var
+  I: Integer;
+  Valid: Boolean;
+begin
+  Valid := FToken.Name <> '';
+  for I := 1 to Length(FToken.Name) do
+    if not (((FToken.Name[I] >= 'a') and (FToken.Name[I] <= 'z')) or
+            ((FToken.Name[I] >= 'A') and (FToken.Name[I] <= 'Z')) or
+            ((FToken.Name[I] >= '0') and (FToken.Name[I] <= '9')) or
+            (FToken.Name[I] = '_') or (FToken.Name[I] = '-') or (FToken.Name[I] = '.')) then
+      Valid := False;
+  if FToken.Name = '' then
+    Report(hsWarning, FToken, 'Missing variable name after @prompt', 'Prompt')
+  else if not Valid then
+    Report(hsWarning, FToken, 'Invalid prompt variable name "' + FToken.Name + '"', 'Prompt')
+  else
+  begin
+    for I := 0 to High(FPendingPrompts) do
+      if FPendingPrompts[I].Name = FToken.Name then
+      begin
+        Report(hsWarning, FToken, 'Duplicate prompt "' + FToken.Name + '"', 'Prompt');
+        Advance;
+        Exit;
+      end;
+    SetLength(FPendingPrompts, Length(FPendingPrompts) + 1);
+    FPendingPrompts[High(FPendingPrompts)].Name := FToken.Name;
+    FPendingPrompts[High(FPendingPrompts)].Description := FToken.Value;
+    FPendingPrompts[High(FPendingPrompts)].Row := FToken.Row;
+    FPendingPrompts[High(FPendingPrompts)].Column := FToken.Col;
+    FPendingPrompts[High(FPendingPrompts)].NameColumn := FToken.ValueCol;
+  end;
+  Advance;
+end;
+
+procedure THttpFileParser.ParseAssertion;
+var
+  Message: string;
+  Offset, Column: Integer;
+begin
+  if FToken.Value = '' then
+    Report(hsWarning, FToken, 'Empty assertion', 'Assertion')
+  else if not ValidateAssertion(FToken.Value, FAssertFunctions, Message, Offset) then
+  begin
+    Column := FToken.ValueCol + Offset - 1;
+    FErrors.AddRange(hsError, FToken.Row, Column, FToken.Row, Column + 1,
+      'Invalid assertion: ' + Message, FToken.Value, 'Assertion');
+  end
+  else
+  begin
+    SetLength(FPending, Length(FPending) + 1);
+    FPending[High(FPending)].Expression := FToken.Value;
+    FPending[High(FPending)].Row := FToken.Row;
+    FPending[High(FPending)].Column := FToken.Col;
+    FPending[High(FPending)].ExpressionColumn := FToken.ValueCol;
+  end;
+  Advance;
+end;
+
+procedure THttpFileParser.DropPendingMeta;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FPending) do
+    FErrors.AddRange(hsWarning, FPending[I].Row, FPending[I].Column, FPending[I].Row,
+      FPending[I].ExpressionColumn + Length(FPending[I].Expression),
+      'The assertion is not followed by a request and is ignored',
+      FPending[I].Expression, 'Assertion');
+  FPending := nil;
+  for I := 0 to High(FPendingPrompts) do
+    FErrors.AddRange(hsWarning, FPendingPrompts[I].Row, FPendingPrompts[I].Column,
+      FPendingPrompts[I].Row, FPendingPrompts[I].NameColumn + Length(FPendingPrompts[I].Name),
+      'The prompt is not followed by a request and is ignored', FPendingPrompts[I].Name, 'Prompt');
+  FPendingPrompts := nil;
 end;
 
 procedure THttpFileParser.ParseQueryContinuations(AEndpoint: TEndpoint);
@@ -382,7 +570,7 @@ begin
           Result := True;
           Exit;
         end;
-      tkEOF, tkSeparator, tkMetaName, tkVariableDecl, tkRequestLine:
+      tkEOF, tkSeparator, tkMetaName, tkMetaAssert, tkMetaPrompt, tkVariableDecl, tkRequestLine:
         Exit;
     else
       Report(hsError, FToken,
@@ -418,7 +606,7 @@ begin
   while not Done do
   begin
     case FToken.Kind of
-      tkEOF, tkSeparator, tkMetaName, tkVariableDecl:
+      tkEOF, tkSeparator, tkMetaName, tkMetaAssert, tkMetaPrompt, tkVariableDecl:
         Done := True;
       tkRequestLine:
         Done := PrevSoft;
@@ -455,6 +643,7 @@ begin
   if (First = Last) and (Lines[First].Kind = tkFileRef) then
   begin
     AEndpoint.BodyFilePath := Lines[First].Path;
+    AEndpoint.RawBodyFilePath := Lines[First].Path;
     AEndpoint.BodyFileColumn := Lines[First].PathCol;
     AEndpoint.RawRequestBody := Lines[First].Text;
     Exit;

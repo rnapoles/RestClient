@@ -1,6 +1,9 @@
 (* HttpFileInterpolator - expands double-brace expressions in text.
 
   Resolution order for an expression:
+  0. a "# @prompt" of the request being resolved: its answer, or the text as written
+     while it is unanswered. It beats a file variable of the same name, also inside
+     the values of the variables the request uses
   1. the name of a file variable ........... replaced by its resolved value
   2. $function arg ... ..................... registered function is called;
                                              quotes group arguments with blanks
@@ -23,7 +26,7 @@ interface
 
 uses
   SysUtils, StrUtils, HttpFileAST, HttpFileFunctions, HttpFileResponses,
-  HttpFileScripting, HttpFileReferences, HttpFileSelectors;
+  HttpFileScripting, HttpFileReferences, HttpFileSelectors, HttpFilePrompts;
 
 type
   THttpInterpolator = class
@@ -34,11 +37,23 @@ type
     FErrors: THttpParseErrorList;
     FResponses: THttpResponseStore; // may be nil
     FObjects: TScriptObjectRegistry; // may be nil
+    FPromptValues: THttpPromptValueStore; // may be nil
+    { the request being resolved when it declares prompts: they override variables }
+    FScope: TEndpoint;
+    FScopeIndex: Integer;
+    FScopeDepth: Integer;
+    FQuiet: Integer; // > 0: diagnostics are not reported (already reported once)
+    FVariableDepth: Integer; // > 0: the text being expanded is the value of a variable
     FVariableState: array of Byte; // 0 = pending, 1 = resolving, 2 = done
     FEndpointState: array of Byte;
     function FindVariableIndex(const AName: string): Integer;
     function FindEndpointIndex(const AName: string): Integer;
     function ResolveVariable(AIndex: Integer): string;
+    function ExpandVariableScoped(AIndex: Integer; const ARaw: string): string;
+    function IsPromptName(const AName: string): Boolean; // declared by some request
+    procedure Note(ARow, AColumn: Integer; const AMessage, AToken, ARule: string); overload;
+    procedure Note(ASeverity: THttpSeverity; ARow, AColumn: Integer;
+      const AMessage, AToken, ARule: string); overload;
     procedure ResolveEndpoint(AIndex: Integer);
     function EvaluateFunction(const AInner, ARaw: string; ARow, ACol: Integer): string;
     function EvaluateReference(const AInner, ARaw: string; ARow, ACol: Integer): string;
@@ -50,7 +65,8 @@ type
   public
     constructor Create(AFile: THttpFile; AFunctions: THttpFunctionRegistry;
       AContext: THttpFunctionContext; AErrors: THttpParseErrorList;
-      AResponses: THttpResponseStore; AObjects: TScriptObjectRegistry);
+      AResponses: THttpResponseStore; AObjects: TScriptObjectRegistry;
+      APromptValues: THttpPromptValueStore = nil);
     { ARow/ACol are the coordinates of the first character of AText. }
     function Expand(const AText: string; ARow, ACol: Integer): string;
     { Resolves every variable, then every endpoint. }
@@ -66,7 +82,8 @@ end;
 
 constructor THttpInterpolator.Create(AFile: THttpFile; AFunctions: THttpFunctionRegistry;
   AContext: THttpFunctionContext; AErrors: THttpParseErrorList;
-  AResponses: THttpResponseStore; AObjects: TScriptObjectRegistry);
+  AResponses: THttpResponseStore; AObjects: TScriptObjectRegistry;
+  APromptValues: THttpPromptValueStore);
 var
   I: Integer;
 begin
@@ -77,12 +94,28 @@ begin
   FErrors := AErrors;
   FResponses := AResponses;
   FObjects := AObjects;
+  FPromptValues := APromptValues;
+  FScope := nil;
+  FScopeIndex := -1;
   SetLength(FVariableState, Length(AFile.Variables));
   for I := 0 to High(FVariableState) do
     FVariableState[I] := 0;
   SetLength(FEndpointState, Length(AFile.Endpoints));
   for I := 0 to High(FEndpointState) do
     FEndpointState[I] := 0;
+end;
+
+procedure THttpInterpolator.Note(ARow, AColumn: Integer; const AMessage, AToken, ARule: string);
+begin
+  if FQuiet = 0 then
+    FErrors.Add(ARow, AColumn, AMessage, AToken, ARule);
+end;
+
+procedure THttpInterpolator.Note(ASeverity: THttpSeverity; ARow, AColumn: Integer;
+  const AMessage, AToken, ARule: string);
+begin
+  if FQuiet = 0 then
+    FErrors.Add(ASeverity, ARow, AColumn, AMessage, AToken, ARule);
 end;
 
 procedure THttpInterpolator.Report(const AText: string; AIndex, ARow, ACol: Integer;
@@ -100,7 +133,7 @@ begin
     end
     else
       Inc(C);
-  FErrors.Add(R, C, AMessage, AToken, ARule);
+  Note(R, C, AMessage, AToken, ARule);
 end;
 
 function THttpInterpolator.FindVariableIndex(const AName: string): Integer;
@@ -138,17 +171,57 @@ begin
     2: Result := V.Value;
     1:
       begin
-        FErrors.Add(V.Row, V.Column, 'Circular variable reference: ' + V.Name,
+        Note(V.Row, V.Column, 'Circular variable reference: ' + V.Name,
           '{{' + V.Name + '}}', 'VariableReference');
         Result := '{{' + V.Name + '}}';
       end;
   else
     begin
       FVariableState[AIndex] := 1;
-      V.Value := Expand(V.RawValue, V.Row, V.ValueColumn);
+      Inc(FVariableDepth);
+      try
+        V.Value := Expand(V.RawValue, V.Row, V.ValueColumn);
+      finally
+        Dec(FVariableDepth);
+      end;
       FVariableState[AIndex] := 2;
       Result := V.Value;
     end;
+  end;
+end;
+
+function THttpInterpolator.IsPromptName(const AName: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FFile.Endpoints) do
+    if FFile.Endpoints[I].IndexOfPrompt(AName) >= 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  Result := False;
+end;
+
+{ the text of a variable read in the scope of a request that declares prompts: a prompt
+  of that name overrides it inside the value too, so nothing is cached }
+function THttpInterpolator.ExpandVariableScoped(AIndex: Integer; const ARaw: string): string;
+var
+  V: TVariable;
+begin
+  if FScopeDepth >= 24 then
+  begin
+    Result := ARaw; // a loop of variables, reported by the global pass
+    Exit;
+  end;
+  V := FFile.Variables[AIndex];
+  Inc(FScopeDepth);
+  Inc(FQuiet);
+  try
+    Result := Expand(V.RawValue, V.Row, V.ValueColumn);
+  finally
+    Dec(FQuiet);
+    Dec(FScopeDepth);
   end;
 end;
 
@@ -157,19 +230,44 @@ var
   E: TEndpoint;
   J: Integer;
   H: TRequestHeader;
+  SavedScope: TEndpoint;
+  SavedIndex, SavedDepth, SavedQuiet: Integer;
 begin
   FEndpointState[AIndex] := 1;
   E := FFile.Endpoints[AIndex];
-  E.Url := Expand(E.RawUrl, E.Row, E.UrlColumn);
-  for J := 0 to High(E.RequestHeaders) do
+  SavedScope := FScope;
+  SavedIndex := FScopeIndex;
+  SavedDepth := FScopeDepth;
+  SavedQuiet := FQuiet;
+  if Length(E.Prompts) > 0 then
   begin
-    H := E.RequestHeaders[J];
-    H.Value := Expand(H.RawValue, H.Row, H.ValueColumn);
-  end;
-  if E.BodyFilePath <> '' then
-    E.BodyFilePath := Expand(E.BodyFilePath, E.BodyRow, E.BodyFileColumn)
+    FScope := E;
+    FScopeIndex := AIndex;
+  end
   else
-    E.RequestBody := Expand(E.RawRequestBody, E.BodyRow, 1);
+    FScope := nil;
+  FScopeDepth := 0;
+  FQuiet := 0;
+  try
+    E.Url := Expand(E.RawUrl, E.Row, E.UrlColumn);
+    for J := 0 to High(E.RequestHeaders) do
+    begin
+      H := E.RequestHeaders[J];
+      H.Value := Expand(H.RawValue, H.Row, H.ValueColumn);
+    end;
+    for J := 0 to High(E.Assertions) do
+      E.Assertions[J].Expression := Expand(E.Assertions[J].RawExpression,
+        E.Assertions[J].Row, E.Assertions[J].ExpressionColumn);
+    if E.RawBodyFilePath <> '' then
+      E.BodyFilePath := Expand(E.RawBodyFilePath, E.BodyRow, E.BodyFileColumn)
+    else
+      E.RequestBody := Expand(E.RawRequestBody, E.BodyRow, 1);
+  finally
+    FScope := SavedScope;
+    FScopeIndex := SavedIndex;
+    FScopeDepth := SavedDepth;
+    FQuiet := SavedQuiet;
+  end;
   FEndpointState[AIndex] := 2;
 end;
 
@@ -228,7 +326,7 @@ begin
   except
     on E: Exception do
     begin
-      FErrors.Add(ARow, ACol, E.Message, ARaw, 'FunctionCall');
+      Note(ARow, ACol, E.Message, ARaw, 'FunctionCall');
       Result := ARaw;
     end;
   end;
@@ -298,7 +396,7 @@ begin
   Result := ARaw;
   case MatchRequestReference(FFile, AInner, Ref, Msg) of
     rmInvalid:
-      FErrors.Add(ARow, ACol, Msg, ARaw, 'RequestReference');
+      Note(ARow, ACol, Msg, ARaw, 'RequestReference');
     rmValid:
       try
         if Ref.Scope = rsResponse then
@@ -311,7 +409,7 @@ begin
       except
         on E: Exception do
         begin
-          FErrors.Add(ARow, ACol, E.Message, ARaw, 'RequestReference');
+          Note(ARow, ACol, E.Message, ARaw, 'RequestReference');
           Result := ARaw;
         end;
       end;
@@ -327,11 +425,13 @@ begin
           on E: EScriptError do
           begin
             Resolved := True; // reported here as an error, not as a placeholder
-            FErrors.Add(ARow, ACol, E.Message, ARaw, 'ScriptObject');
+            Note(ARow, ACol, E.Message, ARaw, 'ScriptObject');
           end;
         end;
-      if not Resolved then
-        FErrors.Add(hsWarning, ARow, ACol,
+      // inside a variable's value a name that some request prompts for is not an error:
+      // that request reads it from its prompt
+      if (not Resolved) and not ((FVariableDepth > 0) and IsPromptName(AInner)) then
+        Note(hsWarning, ARow, ACol,
           Format('Unresolved placeholder "%s", left as written', [AInner]),
           ARaw, 'Placeholder');
     end;
@@ -340,8 +440,8 @@ end;
 
 function THttpInterpolator.Expand(const AText: string; ARow, ACol: Integer): string;
 var
-  I, RunStart, CloseAt, Idx, R, C, K: Integer;
-  Inner, Raw: string;
+  I, RunStart, CloseAt, Idx, R, C, K, PromptAt: Integer;
+  Inner, Raw, PromptValue: string;
 begin
   Result := '';
   I := 1;
@@ -378,11 +478,27 @@ begin
         Result := Result + EvaluateFunction(Inner, Raw, R, C)
       else
       begin
-        Idx := FindVariableIndex(Inner);
-        if Idx >= 0 then
-          Result := Result + ResolveVariable(Idx)
+        // a prompt of this request overrides a file variable of the same name
+        PromptAt := -1;
+        if FScope <> nil then
+          PromptAt := FScope.IndexOfPrompt(Inner);
+        if PromptAt >= 0 then
+        begin
+          if (FPromptValues <> nil) and FPromptValues.TryGet(FScopeIndex, Inner, PromptValue) then
+            Result := Result + PromptValue
+          else
+            Result := Result + Raw; // not answered yet: stays as written, no warning
+        end
         else
-          Result := Result + EvaluateReference(Inner, Raw, R, C);
+        begin
+          Idx := FindVariableIndex(Inner);
+          if Idx < 0 then
+            Result := Result + EvaluateReference(Inner, Raw, R, C)
+          else if FScope <> nil then
+            Result := Result + ExpandVariableScoped(Idx, Raw)
+          else
+            Result := Result + ResolveVariable(Idx);
+        end;
       end;
       I := CloseAt + 2;
       RunStart := I;
