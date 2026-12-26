@@ -20,6 +20,7 @@ type
     FFindEdit, FReplaceEdit: TEdit;
     FStatus: TLabel;
     FFindButton, FPreviousButton, FNextButton, FFindAllButton: TFlatButton;
+    FReplaceButton, FReplaceAllButton: TFlatButton;
     FToggles: array[TSearchOption] of TAction;
     FToggleButtons: array[TSearchOption] of TFlatButton;
     procedure FitButtons;
@@ -85,8 +86,8 @@ begin
   FSpacer.Parent := FReplaceRow;
   FSpacer.BevelOuter := bvNone;
   FSpacer.Align := alLeft;
-  NewButton(FReplaceRow, 'Replace', 'Replace (Enter)', alRight, 1000, @ReplaceClick);
-  NewButton(FReplaceRow, 'Replace All', 'Replace all (Ctrl+Alt+Enter)', alRight, 2000,
+  FReplaceButton := NewButton(FReplaceRow, 'Replace', 'Replace (Enter)', alRight, 1000, @ReplaceClick);
+  FReplaceAllButton := NewButton(FReplaceRow, 'Replace All', 'Replace all (Ctrl+Alt+Enter)', alRight, 2000,
     @ReplaceAllClick);
   FReplaceEdit := NewEdit(FReplaceRow, 'Replace');
 end;
@@ -94,13 +95,24 @@ end;
 { widths depend on the form font, which is only known once the panel is on a form }
 procedure TSearchReplacePanel.FitButtons;
 
+  procedure SameWidth(AFirst, ASecond: TFlatButton);
+  begin
+    if AFirst.Width > ASecond.Width then
+      ASecond.Width := AFirst.Width
+    else
+      AFirst.Width := ASecond.Width;
+  end;
+
   procedure Fit(ARow: TPanel);
   var
     I: Integer;
   begin
     for I := 0 to ARow.ControlCount - 1 do
       if ARow.Controls[I] is TFlatButton then
+      begin
         TFlatButton(ARow.Controls[I]).FitWidth;
+        ARow.Controls[I].Invalidate; // the caption is centred, so repaint it
+      end;
   end;
 
 var
@@ -116,6 +128,12 @@ begin
     Inc(Total, FToggleButtons[Option].Width);
   end;
   FSpacer.Width := Total;
+  // equal button columns give both fields the same width
+  if FReplaceRow.Visible then
+  begin
+    SameWidth(FFindButton, FReplaceButton);
+    SameWidth(FFindAllButton, FReplaceAllButton);
+  end;
 end;
 
 procedure TSearchReplacePanel.ShowStepButtons(AShow: Boolean);
