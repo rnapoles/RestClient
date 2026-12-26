@@ -19,9 +19,11 @@ type
     FFindRow, FReplaceRow, FSpacer: TPanel;
     FFindEdit, FReplaceEdit: TEdit;
     FStatus: TLabel;
+    FFindButton, FPreviousButton, FNextButton, FFindAllButton: TFlatButton;
     FToggles: array[TSearchOption] of TAction;
     FToggleButtons: array[TSearchOption] of TFlatButton;
     procedure FitButtons;
+    procedure ShowStepButtons(AShow: Boolean);
     function NewRow(ATop: Integer): TPanel;
     function NewEdit(ARow: TPanel; const AHint: string): TEdit;
     function NewButton(ARow: TPanel; const AText, AHint: string; AAlign: TAlign;
@@ -64,10 +66,10 @@ begin
   NewToggle(soRegEx, 'RE', 'Regular expression (Alt+R)');
   NewToggle(soCaseSensitive, 'CS', 'Case sensitive (Alt+C)');
   NewToggle(soWholeWord, '""', 'Whole word (Alt+W)');
-  NewButton(FFindRow, 'Find', 'Find from the cursor', alRight, 1000, @FindClick);
-  NewButton(FFindRow, 'Prev', 'Find previous (Shift+F3)', alRight, 2000, @FindPreviousClick);
-  NewButton(FFindRow, 'Next', 'Find next (F3)', alRight, 3000, @FindNextClick);
-  NewButton(FFindRow, 'Find All', 'Highlight all matches (Alt+Enter)', alRight, 4000, @FindAllClick);
+  FFindButton := NewButton(FFindRow, 'Find', 'Find from the cursor', alRight, 1000, @FindClick);
+  FPreviousButton := NewButton(FFindRow, 'Prev', 'Find previous (Shift+F3)', alRight, 2000, @FindPreviousClick);
+  FNextButton := NewButton(FFindRow, 'Next', 'Find next (F3)', alRight, 3000, @FindNextClick);
+  FFindAllButton := NewButton(FFindRow, 'Find All', 'Highlight all matches (Alt+Enter)', alRight, 4000, @FindAllClick);
   FStatus := TLabel.Create(Self);
   FStatus.Parent := Self;
   FStatus.Top := 2000;
@@ -114,6 +116,22 @@ begin
     Inc(Total, FToggleButtons[Option].Width);
   end;
   FSpacer.Width := Total;
+end;
+
+procedure TSearchReplacePanel.ShowStepButtons(AShow: Boolean);
+begin
+  FFindRow.DisableAlign;
+  try
+    FPreviousButton.Visible := AShow;
+    FNextButton.Visible := AShow;
+    // a re-shown control keeps its old Left, so restate the right-to-left order
+    FFindButton.Left := 1000;
+    FPreviousButton.Left := 2000;
+    FNextButton.Left := 3000;
+    FFindAllButton.Left := 4000;
+  finally
+    FFindRow.EnableAlign;
+  end;
 end;
 
 function TSearchReplacePanel.NewRow(ATop: Integer): TPanel;
@@ -187,6 +205,8 @@ var
 begin
   Selected := FSearch.SelectedLine;
   FReplaceRow.Visible := AWithReplace;
+  // replace mode keeps the find row short; F3 and Shift+F3 still step
+  ShowStepButtons(not AWithReplace);
   Visible := True;
   FitButtons;
   if Selected <> '' then
