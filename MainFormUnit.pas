@@ -7,7 +7,8 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
-  HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon;
+  HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
+  ExportContextIntf, CodeExportMenu;
 
 type
 
@@ -165,6 +166,9 @@ type
     FFadeFrom, FFadeTo: TPalette;
     FFadeStep: Integer;
     FAppliedDark: Boolean;
+    FExportMenu: TCodeExportMenu;
+    procedure BuildExportMenu;
+    function CurrentExportContext: IExportContext;
     procedure BuildChrome;
     procedure BuildThemeMenu;
     procedure ApplyTheme;
@@ -193,7 +197,7 @@ implementation
 {$R *.lfm}
 
 uses
-  Math;
+  Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt;
 
 { TMainForm }
 
@@ -232,6 +236,7 @@ begin
   
   BuildChrome;
   BuildThemeMenu;
+  BuildExportMenu;
   SetupColors;
   KeyPreview := True;
   OnKeyDown := @HandleKeyDown;
@@ -362,6 +367,21 @@ begin
   FFadeTimer.Enabled := False;
   FFadeTimer.Interval := 20;
   FFadeTimer.OnTimer := @FadeTick;
+end;
+
+procedure TMainForm.BuildExportMenu;
+begin
+  FExportMenu := TCodeExportMenu.Create(Self, @CurrentExportContext,
+    TClipboardTextSink.Create, TDialogExportPrompt.Create);
+  FExportMenu.Attach(MenuRequest, MenuFile, MenuFileSep1);
+end;
+
+function TMainForm.CurrentExportContext: IExportContext;
+begin
+  if Assigned(CurrentWorkspace) then
+    Result := TWorkspaceExportContext.Create(CurrentWorkspace)
+  else
+    Result := nil;
 end;
 
 procedure TMainForm.BuildThemeMenu;
@@ -624,6 +644,9 @@ begin
   ActRequestNext.Enabled := CanExecute and
     (Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1);
   ActRequestPrev.Enabled := CanExecute and (Workspace.CurrentEndpointIndex > 0);
+  
+  if Assigned(FExportMenu) then
+    FExportMenu.UpdateState(CanExecute, ActRequestRun.Enabled);
   
   // tab captions and checked states are painted by our own controls
   if Assigned(FTabStrip) then

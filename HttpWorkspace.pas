@@ -142,6 +142,7 @@ type
     function CloseSearch: Boolean;
     procedure FindAgain(ABackwards: Boolean);
     function GetEndpointIndexAtCursor: Integer; // -1 if cursor is not inside any endpoint
+    procedure Log(const AMessage: string; ASeverity: THttpSeverity);
     
     procedure ShowExplorer(AVisible: Boolean);
     procedure ShowInspector(AVisible: Boolean);
@@ -696,6 +697,11 @@ begin
     Result := False
   else
     Result := SaveToFile(FFilePath);
+end;
+
+procedure THttpWorkspace.Log(const AMessage: string; ASeverity: THttpSeverity);
+begin
+  AddDebugMessage(AMessage, ASeverity);
 end;
 
 procedure THttpWorkspace.Parse;
