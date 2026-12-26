@@ -8,7 +8,8 @@ uses
   Classes, SysUtils, Controls, ExtCtrls, ComCtrls, laz.VirtualTrees, SynEdit,
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
   Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
-  HttpFileResponses, HttpParserWrapper, StrUtils;
+  HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
+  UITheme, UIControls;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -32,31 +33,35 @@ type
     
     // Left: Request Explorer
     FExplorerPanel: TPanel;
-    FExplorerHeader: TPanel;
-    FExplorerLabel: TLabel;
+    FExplorerHeader: TPaneHeader;
     FTreeView: TLazVirtualStringTree;
     
     // Center: Source Editor
     FEditorPanel: TPanel;
-    FEditorHeader: TPanel;
-    FEditorLabel: TLabel;
+    FEditorHeader: TPaneHeader;
     FEditor: TSynEdit;
     FHighlighter: TSynHttpSyn;
 
     // Right: Inspector
     FInspectorPanel: TPanel;
-    FInspectorHeader: TPanel;
-    FInspectorLabel: TLabel;
+    FInspectorHeader: TPaneHeader;
     FInspectorTabs: TPageControl;
     FTabResponse: TTabSheet;
     FTabHeaders: TTabSheet;
     FTabRequest: TTabSheet;
-    FTabDebug: TTabSheet;
     
     FResponseEditor: TSynEdit;
     FHeadersEditor: TSynEdit;
     FRequestEditor: TSynEdit;
-    FDebugEditor: TSynEdit;
+    FDebugEditor: TListView;
+
+    // Bottom: debug log
+    FBottomView: TPageControl;
+    FBottomSplitter: TSplitter;
+    FTabLog: TTabSheet;
+    FLogHeader: TPaneHeader;
+    FInspectorStrip: TTabStrip;
+    FStatusCode: Integer;
 
     FJsonHighlighter: TSynJSONSyn;
     FXmlHighlighter: TSynXMLSyn;
@@ -75,6 +80,18 @@ type
     procedure SetupTreeView;
     procedure SetupEditor;
     procedure SetupInspector;
+    procedure SetupBottomView;
+    procedure SetEditorTitle(const ATitle: string);
+    procedure ShowStatus(ACode: Integer; const AText: string);
+    function StatusColor(ACode: Integer): TColor;
+    procedure LogCustomDrawItem(Sender: TCustomListView; Item: TListItem;
+      State: TCustomDrawState; var DefaultDraw: Boolean);
+    procedure LogKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure CopyLog(Sender: TObject);
+    procedure TreeViewDrawText(Sender: TBaseVirtualTree; TargetCanvas: TCanvas;
+      Node: PVirtualNode; Column: TColumnIndex; const CellText: String;
+      const CellRect: TRect; var DefaultDraw: Boolean);
+    procedure TreeViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     
     procedure TreeViewGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType; var CellText: String);
@@ -119,6 +136,9 @@ type
     procedure ShowExplorer(AVisible: Boolean);
     procedure ShowInspector(AVisible: Boolean);
     procedure ShowDebugPanel(AVisible: Boolean);
+    procedure ApplyTheme;
+    procedure RefreshFocusCues;
+    procedure FocusNextPane(ABackwards: Boolean);
     
     property FilePath: string read FFilePath write SetFilePath;
     property Modified: boolean read FModified write SetModified;
@@ -149,20 +169,6 @@ implementation
 uses
   LCLType, LCLIntf, Math;
 
-const
-  // Dark theme colors
-  COLOR_BACKGROUND = $252525;        // Dark graphite
-  COLOR_PANEL = $2D2D2D;            // Charcoal
-  COLOR_PANEL_HEADER = $353535;     // Lighter charcoal
-  COLOR_TEXT = $E0E0E0;             // Light gray
-  COLOR_TEXT_DIM = $909090;         // Dim gray
-  COLOR_ACCENT = $FFA000;           // Cyan/teal
-  COLOR_SUCCESS = $00AA00;          // Green
-  COLOR_WARNING = $00AAFF;          // Amber
-  COLOR_ERROR = $4444FF;            // Red
-  COLOR_SELECTION = $4A4A4A;        // Selection gray
-  COLOR_GUTTER = $202020;           // Gutter background
-
 { THttpWorkspace }
 
 constructor THttpWorkspace.Create(AOwner: TComponent);
@@ -185,132 +191,232 @@ begin
 end;
 
 procedure THttpWorkspace.InitializeUI;
+
+  function NewPanel(AParent: TWinControl; AAlign: TAlign): TPanel;
+  begin
+    Result := TPanel.Create(Self);
+    Result.Parent := AParent;
+    Result.Align := AAlign;
+    Result.BevelOuter := bvNone;
+  end;
+
+  function NewSplitter(AAlign: TAlign): TSplitter;
+  begin
+    Result := TSplitter.Create(Self);
+    Result.Parent := FMainPanel;
+    Result.Align := AAlign;
+    Result.Width := 5;
+    Result.Height := 5;
+    Result.ResizeStyle := rsUpdate;
+  end;
+
 begin
   // Main container
   FMainPanel := TPanel.Create(Self);
   FMainPanel.Parent := nil;
   FMainPanel.Align := alClient;
   FMainPanel.BevelOuter := bvNone;
-  FMainPanel.Color := COLOR_BACKGROUND;
 
-  // Splitter
-  FHorizontalSplitter := TSplitter.Create(Self);
-  FHorizontalSplitter.Parent := FMainPanel;
-  FHorizontalSplitter.Align := alLeft;
-  FHorizontalSplitter.Width := 3;
-  //FHorizontalSplitter.Color := COLOR_BACKGROUND;
+  SetupBottomView; // first, so it spans the full width
 
   // Left panel for explorer
-  FLeftPanel := TPanel.Create(Self);
-  FLeftPanel.Parent := FMainPanel;
-  FLeftPanel.Align := alLeft;
-  FLeftPanel.Width := 250;
-  FLeftPanel.BevelOuter := bvNone;
-  //FLeftPanel.Color := COLOR_BACKGROUND;
-  
-  // Center panel for editor
-  FEditorPanel := TPanel.Create(Self);
-  FEditorPanel.Parent := FMainPanel;
-  FEditorPanel.Align := alClient;
-  FEditorPanel.BevelOuter := bvNone;
-  //FEditorPanel.Color := COLOR_BACKGROUND;
-
-  // Vertical splitter
-  FVerticalSplitter := TSplitter.Create(Self);
-  FVerticalSplitter.Parent := FMainPanel;
-  FVerticalSplitter.Align := alRight;
-  FVerticalSplitter.Width := 3;
-  //FVerticalSplitter.Color := COLOR_BACKGROUND;
+  FLeftPanel := NewPanel(FMainPanel, alLeft);
+  FLeftPanel.Width := 280;
+  FHorizontalSplitter := NewSplitter(alLeft);
+  FHorizontalSplitter.Left := FLeftPanel.Width + 1;
 
   // Right panel for inspector
-  FRightPanel := TPanel.Create(Self);
-  FRightPanel.Parent := FMainPanel;
-  FRightPanel.Align := alRight;
-  FRightPanel.Width := 400;
-  FRightPanel.BevelOuter := bvNone;
-  //FRightPanel.Color := COLOR_PANEL;
+  FRightPanel := NewPanel(FMainPanel, alRight);
+  FRightPanel.Width := 440;
+  FVerticalSplitter := NewSplitter(alRight);
+  FVerticalSplitter.Left := 0;
+
+  // Center panel for editor
+  FEditorPanel := NewPanel(FMainPanel, alClient);
 
   SetupTreeView;
   SetupEditor;
   SetupInspector;
-  SetupColors;
+  ApplyTheme;
+end;
+
+procedure THttpWorkspace.SetupBottomView;
+
+  procedure AddColumn(const ACaption: string; AWidth: Integer);
+  var
+    Col: TListColumn;
+  begin
+    Col := FDebugEditor.Columns.Add;
+    Col.Caption := ACaption;
+    Col.Width := AWidth;
+  end;
+
+var
+  Menu: TPopupMenu;
+  Item: TMenuItem;
+begin
+  FBottomView := TPageControl.Create(Self);
+  FBottomView.Parent := FMainPanel;
+  FBottomView.Height := 200;
+  FBottomView.Top := 10000;
+  FBottomView.Align := alBottom;
+  FBottomView.ShowTabs := False;
+  FBottomView.TabStop := False;
+
+  FBottomSplitter := TSplitter.Create(Self);
+  FBottomSplitter.Parent := FMainPanel;
+  FBottomSplitter.Height := 5;
+  FBottomSplitter.Top := 0;
+  FBottomSplitter.Align := alBottom;
+  FBottomSplitter.ResizeStyle := rsUpdate;
+  FBottomSplitter.MinSize := 80;
+
+  FTabLog := TTabSheet.Create(Self);
+  FTabLog.PageControl := FBottomView;
+  FTabLog.Caption := 'Debug';
+
+  FLogHeader := TPaneHeader.Create(Self);
+  FLogHeader.Parent := FTabLog;
+  FLogHeader.Caption := 'Debug log';
+
+  FDebugEditor := TListView.Create(Self);
+  FDebugEditor.Parent := FTabLog;
+  FDebugEditor.Align := alClient;
+  FDebugEditor.BorderStyle := bsNone;
+  FDebugEditor.ViewStyle := vsReport;
+  FDebugEditor.ReadOnly := True;
+  FDebugEditor.RowSelect := True;
+  FDebugEditor.MultiSelect := True;
+  FDebugEditor.ScrollBars := ssAutoBoth;
+  AddColumn('Time', 90);
+  AddColumn('Level', 80);
+  AddColumn('Message', 900);
+  FDebugEditor.OnCustomDrawItem := @LogCustomDrawItem;
+  FDebugEditor.OnKeyDown := @LogKeyDown;
+  FDebugEditor.Column[2].AutoSize := True; // long messages stay readable
+  FLogHeader.Pane := FDebugEditor;
+
+  Menu := TPopupMenu.Create(Self);
+  Item := TMenuItem.Create(Menu);
+  Item.Caption := '&Copy';
+  Item.OnClick := @CopyLog;
+  Menu.Items.Add(Item);
+  FDebugEditor.PopupMenu := Menu;
+end;
+
+procedure THttpWorkspace.LogCustomDrawItem(Sender: TCustomListView; Item: TListItem;
+  State: TCustomDrawState; var DefaultDraw: Boolean);
+begin
+  case PtrUInt(Item.Data) of
+    Ord(hsError): Sender.Canvas.Font.Color := Palette[tcError];
+    Ord(hsWarning): Sender.Canvas.Font.Color := Palette[tcWarning];
+  else
+    Sender.Canvas.Font.Color := Palette[tcText];
+  end;
+  DefaultDraw := True;
+end;
+
+procedure THttpWorkspace.CopyLog(Sender: TObject);
+var
+  I: Integer;
+  Text: string;
+begin
+  Text := '';
+  for I := 0 to FDebugEditor.Items.Count - 1 do
+    with FDebugEditor.Items[I] do
+      if Selected then
+        Text := Text + Caption + #9 + SubItems[0] + #9 + SubItems[1] + LineEnding;
+  if Text <> '' then
+    Clipboard.AsText := Text;
+end;
+
+procedure THttpWorkspace.LogKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+var
+  I: Integer;
+begin
+  if (ssModifier in Shift) and (Key = VK_C) then
+    CopyLog(Sender)
+  else if (ssModifier in Shift) and (Key = VK_A) then
+    for I := 0 to FDebugEditor.Items.Count - 1 do
+      FDebugEditor.Items[I].Selected := True
+  else
+    Exit;
+  Key := 0;
 end;
 
 procedure THttpWorkspace.SetupTreeView;
 begin
-  // Explorer header
   FExplorerPanel := TPanel.Create(Self);
   FExplorerPanel.Parent := FLeftPanel;
   FExplorerPanel.Align := alClient;
   FExplorerPanel.BevelOuter := bvNone;
-  FExplorerPanel.Color := COLOR_PANEL;
-  
-  FExplorerHeader := TPanel.Create(Self);
+
+  FExplorerHeader := TPaneHeader.Create(Self);
   FExplorerHeader.Parent := FExplorerPanel;
-  FExplorerHeader.Align := alTop;
-  FExplorerHeader.Height := 32;
-  FExplorerHeader.BevelOuter := bvNone;
-  FExplorerHeader.Color := COLOR_PANEL_HEADER;
-  
-  FExplorerLabel := TLabel.Create(Self);
-  FExplorerLabel.Parent := FExplorerHeader;
-  FExplorerLabel.Align := alClient;
-  FExplorerLabel.Layout := tlCenter;
-  FExplorerLabel.BorderSpacing.Left := 10;
-  FExplorerLabel.Caption := 'REQUEST EXPLORER';
-  FExplorerLabel.Font.Color := COLOR_TEXT;
-  FExplorerLabel.Font.Style := [fsBold];
-  
+  FExplorerHeader.Caption := 'Requests';
+
   // Tree view
   FTreeView := TLazVirtualStringTree.Create(Self);
   FTreeView.Parent := FExplorerPanel;
   FTreeView.Align := alClient;
-  FTreeView.Color := COLOR_PANEL;
-  FTreeView.Colors.BorderColor := COLOR_BACKGROUND;
-  FTreeView.Colors.FocusedSelectionColor := COLOR_SELECTION;
-  FTreeView.Colors.UnfocusedSelectionColor := COLOR_SELECTION;
-  FTreeView.Colors.SelectionRectangleBlendColor := COLOR_ACCENT;
-  FTreeView.Font.Color := COLOR_TEXT;
+  FTreeView.BorderStyle := bsNone;
+  FTreeView.DefaultNodeHeight := 30;
+  FTreeView.Indent := 16;
   FTreeView.Header.Options := FTreeView.Header.Options - [hoVisible];
-  FTreeView.TreeOptions.PaintOptions := FTreeView.TreeOptions.PaintOptions + [toShowRoot];
+  FTreeView.TreeOptions.PaintOptions := FTreeView.TreeOptions.PaintOptions +
+    [toShowRoot, toHotTrack] - [toShowTreeLines, toThemeAware, toUseExplorerTheme];
   FTreeView.TreeOptions.SelectionOptions := FTreeView.TreeOptions.SelectionOptions + [toFullRowSelect];
   FTreeView.NodeDataSize := SizeOf(TTreeNodeData);
 
   FTreeView.OnGetText := @TreeViewGetText;
   FTreeView.OnChange := @TreeViewChange;
   FTreeView.OnDblClick := @TreeViewDblClick;
+  FTreeView.OnKeyDown := @TreeViewKeyDown;
+  FTreeView.OnDrawText := @TreeViewDrawText;
   FTreeView.OnInitNode := @TreeViewInitNode;
   FTreeView.OnInitChildren := @TreeViewInitChildren;
+  FExplorerHeader.Pane := FTreeView;
+end;
+
+procedure THttpWorkspace.TreeViewKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = VK_RETURN) and (Shift = []) then
+  begin
+    TreeViewDblClick(Sender);
+    Key := 0;
+  end;
+end;
+
+procedure THttpWorkspace.TreeViewDrawText(Sender: TBaseVirtualTree; TargetCanvas: TCanvas;
+  Node: PVirtualNode; Column: TColumnIndex; const CellText: String;
+  const CellRect: TRect; var DefaultDraw: Boolean);
+var
+  Data: PTreeNodeData;
+begin
+  Data := Sender.GetNodeData(Node);
+  if Data = nil then Exit;
+  case Data^.NodeType of
+    0: begin
+         TargetCanvas.Font.Color := Palette[tcMuted];
+         TargetCanvas.Font.Style := [fsBold];
+       end;
+    3: TargetCanvas.Font.Color := Palette[tcError];
+  else
+    TargetCanvas.Font.Color := Palette[tcText];
+  end;
 end;
 
 procedure THttpWorkspace.SetupEditor;
 begin
-  // Editor header
-  FEditorHeader := TPanel.Create(Self);
+  FEditorHeader := TPaneHeader.Create(Self);
   FEditorHeader.Parent := FEditorPanel;
-  FEditorHeader.Align := alTop;
-  FEditorHeader.Height := 32;
-  FEditorHeader.BevelOuter := bvNone;
-  FEditorHeader.Color := COLOR_PANEL_HEADER;
-  
-  FEditorLabel := TLabel.Create(Self);
-  FEditorLabel.Parent := FEditorHeader;
-  FEditorLabel.Align := alClient;
-  FEditorLabel.Layout := tlCenter;
-  FEditorLabel.BorderSpacing.Left := 10;
-  FEditorLabel.Caption := 'SOURCE';
-  FEditorLabel.Font.Color := COLOR_TEXT;
-  FEditorLabel.Font.Style := [fsBold];
-  
+  FEditorHeader.Caption := 'Source';
+
   // Editor
   FEditor := TSynEdit.Create(Self);
   FEditor.Parent := FEditorPanel;
   FEditor.Align := alClient;
-  FEditor.Font.Name := 'Consolas';
-  FEditor.Font.Size := 10;
-  FEditor.Color := COLOR_BACKGROUND;
-  FEditor.Font.Color := COLOR_TEXT;
-  FEditor.Gutter.Color := COLOR_GUTTER;
+  FEditor.Font.Size := 11;
   FEditor.Gutter.Visible := True;
   FEditor.TabWidth := 2;
   FEditor.OnChange := @EditorChange;
@@ -319,124 +425,199 @@ begin
   // HTTP file syntax highlighter
   FHighlighter := TSynHttpSyn.Create(Self);
   FEditor.Highlighter := FHighlighter;
+  FEditorHeader.Pane := FEditor;
+end;
+
+procedure THttpWorkspace.SetEditorTitle(const ATitle: string);
+begin
+  FEditorHeader.Caption := ATitle;
+  FEditorHeader.Invalidate;
 end;
 
 procedure THttpWorkspace.SetupInspector;
+
+  function NewTab(const ACaption: string): TTabSheet;
+  begin
+    Result := TTabSheet.Create(FInspectorTabs);
+    Result.PageControl := FInspectorTabs;
+    Result.Caption := ACaption;
+  end;
+
+  function NewViewer(AParent: TWinControl): TSynEdit;
+  begin
+    Result := TSynEdit.Create(Self);
+    Result.Parent := AParent;
+    Result.Align := alClient;
+    Result.Font.Size := 10;
+    Result.Gutter.Visible := False;
+    Result.ReadOnly := True;
+  end;
+
 begin
-  // Inspector header
-  FInspectorHeader := TPanel.Create(Self);
+  FInspectorHeader := TPaneHeader.Create(Self);
   FInspectorHeader.Parent := FRightPanel;
-  FInspectorHeader.Align := alTop;
-  FInspectorHeader.Height := 32;
-  FInspectorHeader.BevelOuter := bvNone;
-  FInspectorHeader.Color := COLOR_PANEL_HEADER;
-  
-  FInspectorLabel := TLabel.Create(Self);
-  FInspectorLabel.Parent := FInspectorHeader;
-  FInspectorLabel.Align := alClient;
-  FInspectorLabel.Layout := tlCenter;
-  FInspectorLabel.BorderSpacing.Left := 10;
-  FInspectorLabel.Caption := 'INSPECTOR';
-  FInspectorLabel.Font.Color := COLOR_TEXT;
-  FInspectorLabel.Font.Style := [fsBold];
-  
+  FInspectorHeader.Caption := 'Inspector';
+
   // Response status panel
   FResponseStatus := TPanel.Create(Self);
   FResponseStatus.Parent := FRightPanel;
+  FResponseStatus.Top := FInspectorHeader.Height;
   FResponseStatus.Align := alTop;
-  FResponseStatus.Height := 40;
+  FResponseStatus.Height := 36;
   FResponseStatus.BevelOuter := bvNone;
-  FResponseStatus.Color := COLOR_PANEL_HEADER;
   FResponseStatus.Visible := False;
-  
+
   FStatusLabel := TLabel.Create(Self);
   FStatusLabel.Parent := FResponseStatus;
   FStatusLabel.Align := alClient;
   FStatusLabel.Layout := tlCenter;
-  FStatusLabel.BorderSpacing.Left := 10;
-  FStatusLabel.Font.Color := COLOR_TEXT;
+  FStatusLabel.BorderSpacing.Left := 8;
   FStatusLabel.Font.Style := [fsBold];
-  FStatusLabel.Font.Size := 10;
-  
-  // Inspector tabs
+  FStatusLabel.Font.Size := 11;
+
+  FInspectorStrip := TTabStrip.Create(Self);
+  FInspectorStrip.Parent := FRightPanel;
+  FInspectorStrip.Top := 1000;
+  FInspectorStrip.Align := alTop;
+
+  // Inspector pages (their tabs are drawn by FInspectorStrip)
   FInspectorTabs := TPageControl.Create(Self);
   FInspectorTabs.Parent := FRightPanel;
   FInspectorTabs.Align := alClient;
-  FInspectorTabs.Color := COLOR_PANEL;
-  
-  // Response tab
-  FTabResponse := TTabSheet.Create(FInspectorTabs);
-  FTabResponse.PageControl := FInspectorTabs;
-  FTabResponse.Caption := 'Response';
-  FTabResponse.Color := COLOR_PANEL;
-  
-  FResponseEditor := TSynEdit.Create(Self);
-  FResponseEditor.Parent := FTabResponse;
-  FResponseEditor.Align := alClient;
-  FResponseEditor.Font.Name := 'Consolas';
-  FResponseEditor.Font.Size := 9;
-  FResponseEditor.Color := COLOR_BACKGROUND;
-  FResponseEditor.Font.Color := COLOR_TEXT;
-  FResponseEditor.Gutter.Visible := False;
-  FResponseEditor.ReadOnly := True;
+  FInspectorTabs.ShowTabs := False;
+  FInspectorTabs.TabStop := False;
+  FInspectorStrip.Pages := FInspectorTabs;
 
+  FTabResponse := NewTab('Response');
+  FResponseEditor := NewViewer(FTabResponse);
   FJsonHighlighter := TSynJSONSyn.Create(Self);
   FXmlHighlighter:= TSynXMLSyn.Create(Self);
   FHtmlHighlighter:= TSynHTMLSyn.Create(Self);
 
-  // Headers tab
-  FTabHeaders := TTabSheet.Create(FInspectorTabs);
-  FTabHeaders.PageControl := FInspectorTabs;
-  FTabHeaders.Caption := 'Headers';
-  FTabHeaders.Color := COLOR_PANEL;
-  
-  FHeadersEditor := TSynEdit.Create(Self);
-  FHeadersEditor.Parent := FTabHeaders;
-  FHeadersEditor.Align := alClient;
-  FHeadersEditor.Font.Name := 'Consolas';
-  FHeadersEditor.Font.Size := 9;
-  FHeadersEditor.Color := COLOR_BACKGROUND;
-  FHeadersEditor.Font.Color := COLOR_TEXT;
-  FHeadersEditor.Gutter.Visible := False;
-  FHeadersEditor.ReadOnly := True;
-  
-  // Request tab
-  FTabRequest := TTabSheet.Create(FInspectorTabs);
-  FTabRequest.PageControl := FInspectorTabs;
-  FTabRequest.Caption := 'Request';
-  FTabRequest.Color := COLOR_PANEL;
-  
-  FRequestEditor := TSynEdit.Create(Self);
-  FRequestEditor.Parent := FTabRequest;
-  FRequestEditor.Align := alClient;
-  FRequestEditor.Font.Name := 'Consolas';
-  FRequestEditor.Font.Size := 9;
-  FRequestEditor.Color := COLOR_BACKGROUND;
-  FRequestEditor.Font.Color := COLOR_TEXT;
-  FRequestEditor.Gutter.Visible := False;
-  FRequestEditor.ReadOnly := True;
-  
-  // Debug tab
-  FTabDebug := TTabSheet.Create(FInspectorTabs);
-  FTabDebug.PageControl := FInspectorTabs;
-  FTabDebug.Caption := 'Debug';
-  FTabDebug.Color := COLOR_PANEL;
-  
-  FDebugEditor := TSynEdit.Create(Self);
-  FDebugEditor.Parent := FTabDebug;
-  FDebugEditor.Align := alClient;
-  FDebugEditor.Font.Name := 'Consolas';
-  FDebugEditor.Font.Size := 9;
-  FDebugEditor.Color := COLOR_BACKGROUND;
-  FDebugEditor.Font.Color := COLOR_TEXT;
-  FDebugEditor.Gutter.Visible := False;
-  FDebugEditor.ReadOnly := True;
-  FDebugEditor.ScrollBars := ssAutoBoth;
+  FTabHeaders := NewTab('Headers');
+  FHeadersEditor := NewViewer(FTabHeaders);
+
+  FTabRequest := NewTab('Request');
+  FRequestEditor := NewViewer(FTabRequest);
+
+  FInspectorTabs.ActivePageIndex := 0;
+  FInspectorHeader.Pane := FRightPanel;
 end;
 
 procedure THttpWorkspace.SetupColors;
+var
+  I: Integer;
+
+  procedure Fill(APanel: TCustomPanel; AColor: TThemeColor);
+  begin
+    TPanel(APanel).Color := Palette[AColor];
+    TPanel(APanel).Font.Color := Palette[tcText];
+  end;
+
 begin
-  // Additional color setup if needed
+  Fill(FMainPanel, tcBorder);
+  Fill(FLeftPanel, tcSurface);
+  Fill(FExplorerPanel, tcSurface);
+  Fill(FEditorPanel, tcSurface);
+  Fill(FRightPanel, tcSurface);
+  Fill(FResponseStatus, tcSurface);
+  FStatusLabel.Font.Color := StatusColor(FStatusCode);
+  FHorizontalSplitter.Color := Palette[tcBorder];
+  FVerticalSplitter.Color := Palette[tcBorder];
+  FBottomSplitter.Color := Palette[tcBorder];
+  for I := 0 to FInspectorTabs.PageCount - 1 do
+    FInspectorTabs.Pages[I].Color := Palette[tcSurface];
+  FTabLog.Color := Palette[tcSurface];
+
+  FTreeView.Color := Palette[tcSurface];
+  FTreeView.Font.Color := Palette[tcText];
+  FTreeView.Colors.BorderColor := Palette[tcSurface];
+  FTreeView.Colors.FocusedSelectionColor := Palette[tcSelected];
+  FTreeView.Colors.FocusedSelectionBorderColor := Palette[tcAccent];
+  FTreeView.Colors.UnfocusedSelectionColor := Palette[tcHover];
+  FTreeView.Colors.UnfocusedColor := Palette[tcHover];
+  FTreeView.Colors.UnfocusedSelectionBorderColor := Palette[tcHover];
+  FTreeView.Colors.SelectionTextColor := Palette[tcText];
+  FTreeView.Colors.HotColor := Palette[tcAccent];
+
+  FDebugEditor.Color := Palette[tcSurface];
+  FDebugEditor.Font.Color := Palette[tcText];
+end;
+
+procedure THttpWorkspace.ApplyTheme;
+begin
+  SetupColors;
+  StyleHighlighter(FHighlighter);
+  StyleHighlighter(FJsonHighlighter);
+  StyleHighlighter(FXmlHighlighter);
+  StyleHighlighter(FHtmlHighlighter);
+  StyleEditor(FEditor);
+  StyleEditor(FResponseEditor);
+  StyleEditor(FHeadersEditor);
+  StyleEditor(FRequestEditor);
+  StyleNativeWindow(FTreeView);
+  StyleNativeWindow(FEditor);
+  StyleNativeWindow(FResponseEditor);
+  StyleNativeWindow(FHeadersEditor);
+  StyleNativeWindow(FRequestEditor);
+  StyleNativeWindow(FDebugEditor);
+  FTreeView.Invalidate;
+  FDebugEditor.Invalidate;
+  FInspectorStrip.Invalidate;
+  RefreshFocusCues;
+end;
+
+procedure THttpWorkspace.RefreshFocusCues;
+begin
+  FExplorerHeader.Invalidate;
+  FEditorHeader.Invalidate;
+  FInspectorHeader.Invalidate;
+  FLogHeader.Invalidate;
+end;
+
+procedure THttpWorkspace.FocusNextPane(ABackwards: Boolean);
+var
+  Panes: array[0..3] of TWinControl;
+  I, Current, Step: Integer;
+  Active: TWinControl;
+begin
+  Panes[0] := FTreeView;
+  Panes[1] := FEditor;
+  Panes[2] := FInspectorStrip;
+  Panes[3] := FDebugEditor;
+  Active := Screen.ActiveControl;
+  Current := 1;
+  for I := 0 to 3 do
+    if Active = Panes[I] then Current := I;
+  if (Active <> nil) and FInspectorTabs.IsParentOf(Active) then Current := 2;
+  if ABackwards then Step := 3 else Step := 1;
+  for I := 1 to 3 do
+  begin
+    Current := (Current + Step) mod 4;
+    if Panes[Current].CanFocus then
+    begin
+      Panes[Current].SetFocus;
+      Break;
+    end;
+  end;
+end;
+
+function THttpWorkspace.StatusColor(ACode: Integer): TColor;
+begin
+  if (ACode >= 200) and (ACode < 300) then
+    Result := Palette[tcSuccess]
+  else if ACode >= 400 then
+    Result := Palette[tcError]
+  else
+    Result := Palette[tcWarning];
+end;
+
+procedure THttpWorkspace.ShowStatus(ACode: Integer; const AText: string);
+begin
+  FStatusCode := ACode;
+  FStatusLabel.Caption := Format('%d %s', [ACode, AText]);
+  FStatusLabel.Font.Color := StatusColor(ACode);
+  FResponseStatus.Visible := True;
 end;
 
 procedure THttpWorkspace.CreateNew;
@@ -457,7 +638,7 @@ begin
   FEditor.Lines.LoadFromFile(AFileName);
   FModified := False;
   
-  FEditorLabel.Caption := 'SOURCE - ' + ExtractFileName(AFileName);
+  SetEditorTitle('Source: ' + ExtractFileName(AFileName));
   Parse;
   
   if Assigned(FOnModifiedChanged) then
@@ -471,7 +652,7 @@ begin
     FEditor.Lines.SaveToFile(AFileName);
     FFilePath := AFileName;
     FModified := False;
-    FEditorLabel.Caption := 'SOURCE - ' + ExtractFileName(AFileName);
+    SetEditorTitle('Source: ' + ExtractFileName(AFileName));
     if Assigned(FOnModifiedChanged) then
       FOnModifiedChanged(Self);
     Result := True;
@@ -944,7 +1125,6 @@ var
   Data: PTreeNodeData;
   Endpoint: TEndpoint;
   I: Integer;
-  StatusColor: TColor;
   HttpFile: THttpFile;
   Errors: THttpParseErrorList;
 begin
@@ -999,16 +1179,7 @@ begin
         begin
           FResponseEditor.Lines.Text := Endpoint.ResponseBody;
           
-          // Update status panel
-          FStatusLabel.Caption := Format('  %d %s', [Endpoint.ResponseStatusCode, Endpoint.ResponseStatusText]);
-          if (Endpoint.ResponseStatusCode >= 200) and (Endpoint.ResponseStatusCode < 300) then
-            StatusColor := COLOR_SUCCESS
-          else if Endpoint.ResponseStatusCode >= 400 then
-            StatusColor := COLOR_ERROR
-          else
-            StatusColor := COLOR_WARNING;
-          FStatusLabel.Font.Color := StatusColor;
-          FResponseStatus.Visible := True;
+          ShowStatus(Endpoint.ResponseStatusCode, Endpoint.ResponseStatusText);
         end
         else
         begin
@@ -1088,7 +1259,8 @@ begin
     FEditor.CaretY := ALine;
     FEditor.CaretX := 1;
     FEditor.TopLine := Max(1, ALine - 5);
-    FEditor.SetFocus;
+    if not FTreeView.Focused then
+      FEditor.SetFocus;
   end;
 end;
 
@@ -1096,7 +1268,6 @@ procedure THttpWorkspace.UpdateInspector;
 var
   Response: THttpResponse;
   I: Integer;
-  StatusColor: TColor;
   Endpoint: TEndpoint;
   HttpFile: THttpFile;
 begin
@@ -1111,16 +1282,7 @@ begin
     Exit;
   end;
   
-  // Update status panel
-  FStatusLabel.Caption := Format('  %d %s', [Response.StatusCode, Response.StatusText]);
-  if (Response.StatusCode >= 200) and (Response.StatusCode < 300) then
-    StatusColor := COLOR_SUCCESS
-  else if Response.StatusCode >= 400 then
-    StatusColor := COLOR_ERROR
-  else
-    StatusColor := COLOR_WARNING;
-  FStatusLabel.Font.Color := StatusColor;
-  FResponseStatus.Visible := True;
+  ShowStatus(Response.StatusCode, Response.StatusText);
   
   // Update response body
   FResponseEditor.Lines.Text := Response.Body;
@@ -1152,23 +1314,25 @@ end;
 
 procedure THttpWorkspace.AddDebugMessage(const AMessage: string; ASeverity: THttpSeverity);
 var
-  Prefix: string;
-  TimeStr: string;
+  Level: string;
+  Item: TListItem;
 begin
-  TimeStr := FormatDateTime('hh:nn:ss', Now);
-  
   case ASeverity of
-    hsError: Prefix := '[ERROR]';
-    hsWarning: Prefix := '[WARN]';
+    hsError: Level := 'Error';
+    hsWarning: Level := 'Warning';
   else
-    Prefix := '[INFO]';
+    Level := 'Info';
   end;
-  
-  FDebugEditor.Lines.Add(Format('[%s] %s %s', [TimeStr, Prefix, AMessage]));
-  
+
+  Item := FDebugEditor.Items.Add;
+  Item.Caption := FormatDateTime('hh:nn:ss', Now);
+  Item.Data := Pointer(PtrUInt(Ord(ASeverity)));
+  Item.SubItems.Add(Level);
+  Item.SubItems.Add(StringReplace(StringReplace(AMessage, #13, '', [rfReplaceAll]),
+    #10, ' ', [rfReplaceAll]));
+
   // Auto-scroll to bottom
-  if FDebugEditor.Lines.Count > 0 then
-    FDebugEditor.CaretY := FDebugEditor.Lines.Count;
+  Item.MakeVisible(False);
 end;
 
 procedure THttpWorkspace.ShowExplorer(AVisible: Boolean);
@@ -1185,7 +1349,10 @@ end;
 
 procedure THttpWorkspace.ShowDebugPanel(AVisible: Boolean);
 begin
-  FTabDebug.TabVisible := AVisible;
+  FBottomView.Visible := AVisible;
+  FBottomSplitter.Visible := AVisible;
+  if AVisible then
+    FBottomSplitter.Top := FBottomView.Top - FBottomSplitter.Height;
 end;
 
 procedure THttpWorkspace.SetFilePath(const AValue: string);
@@ -1194,9 +1361,9 @@ begin
   begin
     FFilePath := AValue;
     if FFilePath <> '' then
-      FEditorLabel.Caption := 'SOURCE - ' + ExtractFileName(FFilePath)
+      SetEditorTitle('Source: ' + ExtractFileName(FFilePath))
     else
-      FEditorLabel.Caption := 'SOURCE';
+      SetEditorTitle('Source');
   end;
 end;
 

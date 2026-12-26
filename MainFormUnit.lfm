@@ -14,113 +14,6 @@ object MainForm: TMainForm
   OnClose = FormClose
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
-  object ToolBar: TToolBar
-    Left = 0
-    Height = 40
-    Top = 0
-    Width = 1085
-    ButtonHeight = 40
-    ButtonWidth = 40
-    EdgeBorders = []
-    Images = ImageList
-    ParentColor = False
-    TabOrder = 0
-    object BtnNew: TToolButton
-      Left = 1
-      Top = 0
-      Action = ActFileNew
-      Caption = 'New'
-      ImageIndex = 0
-      ShowCaption = False
-    end
-    object BtnOpen: TToolButton
-      Left = 41
-      Top = 0
-      Action = ActFileOpen
-      Caption = 'Open'
-      ImageIndex = 1
-      ShowCaption = False
-    end
-    object BtnSave: TToolButton
-      Left = 81
-      Top = 0
-      Action = ActFileSave
-      Caption = 'Save'
-      ImageIndex = 2
-      ShowCaption = False
-    end
-    object BtnSep1: TToolButton
-      Left = 121
-      Height = 40
-      Top = 0
-      Caption = 'BtnSep1'
-      Style = tbsDivider
-    end
-    object BtnRun: TToolButton
-      Left = 126
-      Top = 0
-      Action = ActRequestRun
-      Caption = 'Run'
-      ImageIndex = 3
-      ShowCaption = False
-    end
-    object BtnRunAll: TToolButton
-      Left = 166
-      Top = 0
-      Action = ActRequestRunAll
-      Caption = 'Run All'
-      ImageIndex = 4
-      ShowCaption = False
-    end
-    object BtnStop: TToolButton
-      Left = 206
-      Top = 0
-      Action = ActRequestStop
-      Caption = 'Stop'
-      ImageIndex = 5
-      ShowCaption = False
-    end
-    object BtnSep2: TToolButton
-      Left = 246
-      Height = 40
-      Top = 0
-      Caption = 'BtnSep2'
-      Style = tbsDivider
-    end
-    object BtnExplorer: TToolButton
-      Left = 251
-      Top = 0
-      Action = ActViewExplorer
-      Caption = 'Explorer'
-      ImageIndex = 6
-      ShowCaption = False
-      Style = tbsCheck
-    end
-    object BtnDebug: TToolButton
-      Left = 291
-      Top = 0
-      Action = ActViewDebug
-      Caption = 'Debug'
-      ImageIndex = 7
-      ShowCaption = False
-      Style = tbsCheck
-    end
-    object BtnSep3: TToolButton
-      Left = 331
-      Height = 40
-      Top = 0
-      Caption = 'BtnSep3'
-      Style = tbsDivider
-    end
-    object BtnSettings: TToolButton
-      Left = 336
-      Top = 0
-      Action = ActToolsPrefs
-      Caption = 'Settings'
-      ImageIndex = 8
-      ShowCaption = False
-    end
-  end
   object TabControl: TPageControl
     Left = 0
     Height = 579
@@ -129,14 +22,6 @@ object MainForm: TMainForm
     Align = alClient
     TabOrder = 1
     OnChange = TabControlChange
-  end
-  object StatusBar: TStatusBar
-    Left = 0
-    Height = 29
-    Top = 619
-    Width = 1085
-    Panels = <>
-    SimplePanel = False
   end
   object ActionList: TActionList
     Images = ImageList

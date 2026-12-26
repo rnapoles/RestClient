@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
-  HttpWorkspace, HttpFileAST;
+  HttpWorkspace, HttpFileAST, UITheme, UIControls;
 
 type
 
@@ -98,26 +98,8 @@ type
     MenuHelpSep1: TMenuItem;
     MenuHelpAbout: TMenuItem;
     
-    // Toolbar
-    ToolBar: TToolBar;
-    BtnNew: TToolButton;
-    BtnOpen: TToolButton;
-    BtnSave: TToolButton;
-    BtnSep1: TToolButton;
-    BtnRun: TToolButton;
-    BtnRunAll: TToolButton;
-    BtnStop: TToolButton;
-    BtnSep2: TToolButton;
-    BtnExplorer: TToolButton;
-    BtnDebug: TToolButton;
-    BtnSep3: TToolButton;
-    BtnSettings: TToolButton;
-    
     // Tab control
     TabControl: TPageControl;
-    
-    // Status bar
-    StatusBar: TStatusBar;
     
     procedure FormCreate(Sender: TObject);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
@@ -172,6 +154,28 @@ type
     procedure OnWorkspaceStatus(ASender: TObject);
     procedure OnWorkspaceError(ASender: TObject; const AMessage: string);
     procedure SetupColors;
+  private
+    FHeaderBar, FStatusBar: TPanel;
+    FTabStrip: TTabStrip;
+    FThemeButton: TFlatButton;
+    FButtons: TFPList;
+    FStatusFile, FStatusInfo, FStatusPos: TLabel;
+    FThemeItems: array[TThemeMode] of TMenuItem;
+    FFadeTimer: TTimer;
+    FFadeFrom, FFadeTo: TPalette;
+    FFadeStep: Integer;
+    FAppliedDark: Boolean;
+    procedure BuildChrome;
+    procedure BuildThemeMenu;
+    procedure ApplyTheme;
+    procedure SetThemeMode(AMode: TThemeMode);
+    procedure ThemeButtonClick(Sender: TObject);
+    procedure ThemeItemClick(Sender: TObject);
+    procedure FadeTick(Sender: TObject);
+    procedure ActiveControlChanged(Sender: TObject; LastControl: TControl);
+    procedure HandleKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure HandleActivate(Sender: TObject);
+    procedure HandleShow(Sender: TObject);
     function PromptSaveChanges(AWorkspace: THttpWorkspace): Boolean;
     procedure CloseWorkspace(AIndex: Integer);
     
@@ -189,30 +193,23 @@ implementation
 uses
   Math;
 
-const
-  // Dark theme colors
-  COLOR_BACKGROUND = $252525;
-  COLOR_PANEL = $2D2D2D;
-  COLOR_PANEL_HEADER = $353535;
-  COLOR_TEXT = $E0E0E0;
-  COLOR_TEXT_DIM = $909090;
-  COLOR_ACCENT = $FFA000;
-  COLOR_TOOLBAR = $202020;
-
 { TMainForm }
 
 procedure TMainForm.FormCreate(Sender: TObject);
 begin
   Caption := 'HTTP File Client';
-  Width := 1400;
-  Height := 900;
+  // never larger than the screen: an oversized window loops on resize under GTK2
+  Width := Min(1400, Screen.WorkAreaWidth - 40);
+  Height := Min(900, Screen.WorkAreaHeight - 80);
   Position := poScreenCenter;
   
   FExplorerVisible := True;
   FInspectorVisible := True;
   FDebugVisible := True;
   
-  SetupColors;
+  LoadThemeMode;
+  Palette := TargetPalette;
+  FAppliedDark := IsDarkTheme;
   
   // Configure dialogs
   OpenDialog.Filter := 'HTTP Files (*.http)|*.http|All Files (*.*)|*.*';
@@ -230,6 +227,15 @@ begin
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
   
+  BuildChrome;
+  BuildThemeMenu;
+  SetupColors;
+  KeyPreview := True;
+  OnKeyDown := @HandleKeyDown;
+  OnActivate := @HandleActivate;
+  OnShow := @HandleShow;
+  Screen.AddHandlerActiveControlChanged(@ActiveControlChanged);
+  
   // Create initial workspace
   CreateNewWorkspace;
   UpdateActions;
@@ -238,6 +244,9 @@ end;
 
 procedure TMainForm.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
+  Screen.RemoveHandlerActiveControlChanged(@ActiveControlChanged);
+  FFadeTimer.Enabled := False;
+  FreeAndNil(FButtons);
   CloseAction := caFree;
 end;
 
@@ -264,28 +273,232 @@ begin
   end;
 end;
 
-procedure TMainForm.SetupColors;
+procedure TMainForm.BuildChrome;
+var
+  X: Integer;
+
+  function NewBar(AAlign: TAlign; AHeight: Integer): TPanel;
+  begin
+    Result := TPanel.Create(Self);
+    Result.Parent := Self;
+    Result.Height := Scale96ToForm(AHeight);
+    if AAlign = alBottom then
+      Result.Top := Self.Height;
+    Result.Align := AAlign;
+    Result.BevelOuter := bvNone;
+  end;
+
+  function AddButton(AAction: TAction; const AText: string; AImage: Integer;
+    APrimary: Boolean = False): TFlatButton;
+  begin
+    Result := TFlatButton.Create(Self);
+    Result.Parent := FHeaderBar;
+    Result.Setup(AAction, AText, ImageList, AImage, APrimary);
+    Result.SetBounds(X, Scale96ToForm(8), Result.Width, Scale96ToForm(32));
+    Result.TabOrder := FButtons.Count;
+    Inc(X, Result.Width + Scale96ToForm(4));
+    FButtons.Add(Result);
+  end;
+
+  function NewStatusLabel(AAlign: TAlign; AWidth: Integer): TLabel;
+  begin
+    Result := TLabel.Create(Self);
+    Result.Parent := FStatusBar;
+    Result.AutoSize := False;
+    Result.Width := Scale96ToForm(AWidth);
+    Result.Align := AAlign;
+    Result.Layout := tlCenter;
+    Result.BorderSpacing.Left := Scale96ToForm(12);
+  end;
+
 begin
-  Color := COLOR_BACKGROUND;
-  
-  // Toolbar
-  ToolBar.Color := COLOR_TOOLBAR;
-  ToolBar.Height := 36;
-  
-  // Tab control
-  TabControl.Color := COLOR_PANEL;
-  TabControl.Font.Color := COLOR_TEXT;
-  
-  // Status bar
-  StatusBar.Color := COLOR_PANEL;
-  StatusBar.Font.Color := COLOR_TEXT;
-  StatusBar.Panels.Clear;
-  StatusBar.Panels.Add; // File name
-  StatusBar.Panels.Add; // Status
-  StatusBar.Panels.Add; // Line:Col
-  StatusBar.Panels[0].Width := 300;
-  StatusBar.Panels[1].Width := 200;
-  StatusBar.Panels[2].Width := 100;
+  FButtons := TFPList.Create;
+  FHeaderBar := NewBar(alTop, 48);
+  X := Scale96ToForm(8);
+  AddButton(ActFileNew, 'New', 0);
+  AddButton(ActFileOpen, 'Open', 1);
+  AddButton(ActFileSave, 'Save', 2);
+  Inc(X, Scale96ToForm(16));
+  AddButton(ActRequestRun, 'Run', -1, True);
+  AddButton(ActRequestRunAll, 'Run all', 4);
+  AddButton(ActRequestStop, 'Stop', 5);
+  Inc(X, Scale96ToForm(16));
+  AddButton(ActViewExplorer, 'Explorer', 6);
+  AddButton(ActViewInspector, 'Inspector', -1);
+  AddButton(ActViewDebug, 'Log', 7);
+  Inc(X, Scale96ToForm(16));
+  AddButton(ActToolsPrefs, 'Settings', 8);
+
+  FThemeButton := TFlatButton.Create(Self);
+  FThemeButton.Parent := FHeaderBar;
+  FThemeButton.TabOrder := FButtons.Count;
+  FThemeButton.OnClick := @ThemeButtonClick;
+  FThemeButton.Hint := 'Switch between light and dark theme (Ctrl+Shift+T)';
+  FThemeButton.SetText('Light theme');
+  FThemeButton.SetBounds(FHeaderBar.Width - FThemeButton.Width - Scale96ToForm(8),
+    Scale96ToForm(8), FThemeButton.Width, Scale96ToForm(32));
+  FThemeButton.Anchors := [akTop, akRight];
+
+  FTabStrip := TTabStrip.Create(Self);
+  FTabStrip.Parent := Self;
+  FTabStrip.Height := Scale96ToForm(36);
+  FTabStrip.Top := FHeaderBar.Height;
+  FTabStrip.Align := alTop;
+  FTabStrip.Pages := TabControl;
+  TabControl.ShowTabs := False;
+  TabControl.TabStop := False;
+
+  FStatusBar := NewBar(alBottom, 28);
+  FStatusFile := NewStatusLabel(alLeft, 300);
+  FStatusInfo := NewStatusLabel(alClient, 200);
+  FStatusPos := NewStatusLabel(alRight, 140);
+
+  FFadeTimer := TTimer.Create(Self);
+  FFadeTimer.Enabled := False;
+  FFadeTimer.Interval := 20;
+  FFadeTimer.OnTimer := @FadeTick;
+end;
+
+procedure TMainForm.BuildThemeMenu;
+const
+  Captions: array[TThemeMode] of string = ('Use &system setting', '&Light', '&Dark');
+var
+  Root: TMenuItem;
+  Mode: TThemeMode;
+begin
+  Root := TMenuItem.Create(Self);
+  Root.Caption := 'T&heme';
+  MenuView.Insert(MenuView.IndexOf(MenuViewSep1), Root);
+  for Mode := Low(TThemeMode) to High(TThemeMode) do
+  begin
+    FThemeItems[Mode] := TMenuItem.Create(Self);
+    FThemeItems[Mode].Caption := Captions[Mode];
+    FThemeItems[Mode].RadioItem := True;
+    FThemeItems[Mode].Checked := Mode = ThemeMode;
+    FThemeItems[Mode].Tag := Ord(Mode);
+    FThemeItems[Mode].OnClick := @ThemeItemClick;
+    Root.Add(FThemeItems[Mode]);
+  end;
+end;
+
+procedure TMainForm.SetupColors;
+var
+  I: Integer;
+begin
+  Color := Palette[tcWindow];
+  FHeaderBar.Color := Palette[tcSurface];
+  FStatusBar.Color := Palette[tcSurfaceAlt];
+  FStatusBar.Font.Color := Palette[tcMuted];
+  FStatusFile.Font.Color := Palette[tcText];
+  FStatusInfo.Font.Color := Palette[tcMuted];
+  FStatusPos.Font.Color := Palette[tcMuted];
+  for I := 0 to TabControl.PageCount - 1 do
+    TabControl.Pages[I].Color := Palette[tcSurface];
+  FHeaderBar.Invalidate;
+  for I := 0 to FButtons.Count - 1 do
+    TFlatButton(FButtons[I]).Invalidate;
+  if IsDarkTheme then
+    FThemeButton.SetText('Light theme')
+  else
+    FThemeButton.SetText('Dark theme');
+  FThemeButton.Left := FHeaderBar.ClientWidth - FThemeButton.Width - Scale96ToForm(8);
+  FTabStrip.Invalidate;
+  StyleNativeWindow(Self, True);
+end;
+
+procedure TMainForm.ApplyTheme;
+var
+  I: Integer;
+  Workspace: THttpWorkspace;
+begin
+  SetupColors;
+  for I := 0 to TabControl.PageCount - 1 do
+  begin
+    Workspace := GetWorkspace(I);
+    if Assigned(Workspace) then
+      Workspace.ApplyTheme;
+  end;
+end;
+
+procedure TMainForm.SetThemeMode(AMode: TThemeMode);
+begin
+  ThemeMode := AMode;
+  FThemeItems[AMode].Checked := True;
+  SaveThemeMode;
+  FAppliedDark := IsDarkTheme;
+  // short cross-fade from the colours on screen to the new ones
+  FFadeFrom := Palette;
+  FFadeTo := TargetPalette;
+  FFadeStep := 0;
+  FFadeTimer.Enabled := True;
+end;
+
+procedure TMainForm.FadeTick(Sender: TObject);
+const
+  Steps = 6;
+begin
+  Inc(FFadeStep);
+  if FFadeStep >= Steps then
+    FFadeTimer.Enabled := False;
+  Palette := MixPalette(FFadeFrom, FFadeTo, FFadeStep, Steps);
+  ApplyTheme;
+end;
+
+procedure TMainForm.ThemeButtonClick(Sender: TObject);
+begin
+  if IsDarkTheme then
+    SetThemeMode(tmLight)
+  else
+    SetThemeMode(tmDark);
+end;
+
+procedure TMainForm.ThemeItemClick(Sender: TObject);
+begin
+  SetThemeMode(TThemeMode(TMenuItem(Sender).Tag));
+end;
+
+procedure TMainForm.HandleShow(Sender: TObject);
+begin
+  ApplyTheme; // native handles exist now
+end;
+
+procedure TMainForm.HandleActivate(Sender: TObject);
+begin
+  // follow a system theme change made while the application was in the background
+  if (ThemeMode = tmSystem) and (IsDarkTheme <> FAppliedDark) then
+    SetThemeMode(tmSystem);
+end;
+
+procedure TMainForm.ActiveControlChanged(Sender: TObject; LastControl: TControl);
+var
+  Workspace: THttpWorkspace;
+begin
+  if csDestroying in ComponentState then Exit;
+  Workspace := CurrentWorkspace;
+  if Assigned(Workspace) then
+    Workspace.RefreshFocusCues;
+end;
+
+procedure TMainForm.HandleKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+var
+  Count: Integer;
+begin
+  if (Key = VK_F6) and (CurrentWorkspace <> nil) then
+    CurrentWorkspace.FocusNextPane(ssShift in Shift)
+  else if (Key = VK_TAB) and (ssCtrl in Shift) and (TabControl.PageCount > 1) then
+  begin
+    Count := TabControl.PageCount;
+    if ssShift in Shift then
+      TabControl.ActivePageIndex := (TabControl.ActivePageIndex + Count - 1) mod Count
+    else
+      TabControl.ActivePageIndex := (TabControl.ActivePageIndex + 1) mod Count;
+    TabControlChange(TabControl);
+  end
+  else if (Key = VK_T) and (Shift = [ssCtrl, ssShift]) then
+    ThemeButtonClick(nil)
+  else
+    Exit;
+  Key := 0;
 end;
 
 procedure TMainForm.CreateNewWorkspace;
@@ -308,6 +521,7 @@ begin
   Workspace.ShowDebugPanel(FDebugVisible);
   
   Workspace.CreateNew;
+  TabSheet.Color := Palette[tcSurface];
   
   TabControl.ActivePage := TabSheet;
   UpdateActions;
@@ -395,6 +609,10 @@ begin
   ActRequestNext.Enabled := CanExecute and
     (Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1);
   ActRequestPrev.Enabled := CanExecute and (Workspace.CurrentEndpointIndex > 0);
+  
+  // tab captions and checked states are painted by our own controls
+  if Assigned(FTabStrip) then
+    FTabStrip.Invalidate;
 end;
 
 procedure TMainForm.UpdateStatusBar;
@@ -410,12 +628,12 @@ begin
   begin
     // File name
     if Workspace.FilePath <> '' then
-      StatusBar.Panels[0].Text := ' ' + ExtractFileName(Workspace.FilePath)
+      FStatusFile.Caption := ExtractFileName(Workspace.FilePath)
     else
-      StatusBar.Panels[0].Text := ' Untitled';
+      FStatusFile.Caption := 'Untitled';
       
     if Workspace.Modified then
-      StatusBar.Panels[0].Text := StatusBar.Panels[0].Text + ' *';
+      FStatusFile.Caption := FStatusFile.Caption + ' *';
     
     // Status
     if Workspace.IsExecuting then
@@ -434,17 +652,17 @@ begin
         StatusText := 'Ready';
     end;
       
-    StatusBar.Panels[1].Text := ' ' + StatusText;
+    FStatusInfo.Caption := StatusText;
     
     // Line and column
-    StatusBar.Panels[2].Text := Format(' Ln %d, Col %d', 
+    FStatusPos.Caption := Format('Ln %d, Col %d', 
       [Workspace.Editor.CaretY, Workspace.Editor.CaretX]);
   end
   else
   begin
-    StatusBar.Panels[0].Text := '';
-    StatusBar.Panels[1].Text := '';
-    StatusBar.Panels[2].Text := '';
+    FStatusFile.Caption := '';
+    FStatusInfo.Caption := '';
+    FStatusPos.Caption := '';
   end;
 end;
 
@@ -809,6 +1027,7 @@ var
   Workspace: THttpWorkspace;
 begin
   FExplorerVisible := not FExplorerVisible;
+  ActViewExplorer.Checked := FExplorerVisible;
   
   for I := 0 to TabControl.PageCount - 1 do
   begin
@@ -816,6 +1035,7 @@ begin
     if Assigned(Workspace) then
       Workspace.ShowExplorer(FExplorerVisible);
   end;
+  SetupColors;
 end;
 
 procedure TMainForm.ActViewInspectorExecute(Sender: TObject);
@@ -824,6 +1044,7 @@ var
   Workspace: THttpWorkspace;
 begin
   FInspectorVisible := not FInspectorVisible;
+  ActViewInspector.Checked := FInspectorVisible;
   
   for I := 0 to TabControl.PageCount - 1 do
   begin
@@ -831,6 +1052,7 @@ begin
     if Assigned(Workspace) then
       Workspace.ShowInspector(FInspectorVisible);
   end;
+  SetupColors;
 end;
 
 procedure TMainForm.ActViewDebugExecute(Sender: TObject);
@@ -839,6 +1061,7 @@ var
   Workspace: THttpWorkspace;
 begin
   FDebugVisible := not FDebugVisible;
+  ActViewDebug.Checked := FDebugVisible;
   
   for I := 0 to TabControl.PageCount - 1 do
   begin
@@ -846,6 +1069,7 @@ begin
     if Assigned(Workspace) then
       Workspace.ShowDebugPanel(FDebugVisible);
   end;
+  SetupColors;
 end;
 
 procedure TMainForm.ActViewResetExecute(Sender: TObject);
@@ -856,6 +1080,9 @@ begin
   FExplorerVisible := True;
   FInspectorVisible := True;
   FDebugVisible := True;
+  ActViewExplorer.Checked := True;
+  ActViewInspector.Checked := True;
+  ActViewDebug.Checked := True;
   
   for I := 0 to TabControl.PageCount - 1 do
   begin
@@ -867,6 +1094,7 @@ begin
       Workspace.ShowDebugPanel(True);
     end;
   end;
+  SetupColors;
 end;
 
 // Tools Actions
