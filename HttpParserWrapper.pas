@@ -33,9 +33,9 @@ unit HttpParserWrapper;
 interface
 
 uses
-  SysUtils, Classes, Dialogs,
+  SysUtils, Classes,
   HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
-  HttpFileResponses, HttpFilePrompts;
+  HttpFileResponses, HttpFilePrompts, DialogPromptProvider;
 
 type
   { THttpParserWrapper - manages parser and executor lifecycle }
@@ -51,8 +51,6 @@ type
     
     procedure EnsureInitialized;
     procedure RecreateExecutor;
-    procedure AskUser(ASender: TObject; const AInfo: TPromptInfo;
-      var AValue: string; var ACancel: Boolean);
     
   public
     constructor Create;
@@ -94,8 +92,6 @@ implementation
 { THttpParserWrapper }
 
 constructor THttpParserWrapper.Create;
-var
-  Dialog: TCallbackPromptProvider;
 begin
   inherited Create;
   FParser := nil;
@@ -106,9 +102,7 @@ begin
   
   FPromptMap := TMapPromptProvider.Create;
   FPromptProvider := FPromptMap; // reference counted: never Free FPromptMap
-  Dialog := TCallbackPromptProvider.Create;
-  Dialog.OnAsk := @AskUser;
-  FPromptMap.Fallback := Dialog;
+  FPromptMap.Fallback := TDialogPromptProvider.Create;
 end;
 
 destructor THttpParserWrapper.Destroy;
@@ -208,22 +202,6 @@ end;
 procedure THttpParserWrapper.AddPromptAnswer(const AName, AValue: string);
 begin
   FPromptMap.Add(AName, AValue);
-end;
-
-procedure THttpParserWrapper.AskUser(ASender: TObject; const AInfo: TPromptInfo;
-  var AValue: string; var ACancel: Boolean);
-var
-  Title, Text: string;
-begin
-  if AInfo.RequestName <> '' then
-    Title := AInfo.RequestName
-  else
-    Title := 'Line ' + IntToStr(AInfo.RequestRow);
-  if AInfo.Description <> '' then
-    Text := AInfo.Description
-  else
-    Text := AInfo.Name;
-  ACancel := not InputQuery(Title, Text, AValue);
 end;
 
 function THttpParserWrapper.GetHttpFile: THttpFile;

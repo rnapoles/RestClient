@@ -11,7 +11,8 @@ uses
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
   UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
   EditorSearch, SearchReplacePanel, RequestFilter,
-  ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer;
+  ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
+  DiagnosticsController, HttpDiagnosticsAnalyzer;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -43,6 +44,7 @@ type
     FEditorHeader: TPaneHeader;
     FEditor: TSynEdit;
     FHighlighter: TSynHttpSyn;
+    FDiagnostics: TDiagnosticsController;
 
     // Right: Inspector
     FInspectorPanel: TPanel;
@@ -446,6 +448,9 @@ begin
   FSearchPanel := TSearchReplacePanel.CreateFor(Self, FSearch);
   FSearchPanel.Parent := FEditorPanel;
   FSearchPanel.Align := alBottom;
+
+  FDiagnostics := TDiagnosticsController.Create(Self, FEditor, FEditorPanel,
+    THttpDiagnosticsAnalyzer.Create);
 end;
 
 procedure THttpWorkspace.SetEditorTitle(const ATitle: string);
@@ -562,6 +567,7 @@ begin
 
   FDebugEditor.Color := Palette[tcSurface];
   FDebugEditor.Font.Color := Palette[tcText];
+  FDiagnostics.ApplyTheme;
 end;
 
 procedure THttpWorkspace.ApplyTheme;
@@ -705,12 +711,16 @@ begin
     FParserWrapper.SetInput(FEditor.Lines.Text);
 
     // Set base directory if file has been saved
+    FDiagnostics.BaseDirectory := '';
     if FFilePath <> '' then
     begin
       BaseDir := ExtractFilePath(ExpandFileName(FFilePath));
       FParserWrapper.SetBaseDirectory(BaseDir);
+      FDiagnostics.BaseDirectory := BaseDir;
       AddDebugMessage('Base directory: ' + BaseDir, hsInfo);
     end;
+
+    FDiagnostics.Refresh;
 
     // Parse (this automatically preserves stored responses)
     FParserWrapper.Parse;
@@ -1315,6 +1325,7 @@ end;
 
 procedure THttpWorkspace.EditorChange(Sender: TObject);
 begin
+  FDiagnostics.ScheduleRefresh;
   if not FModified then
   begin
     FModified := True;
