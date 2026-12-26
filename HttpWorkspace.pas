@@ -9,7 +9,8 @@ uses
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
   Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
-  UITheme, UIControls, TabStrip, SearchBar, EditorSearch, RequestFilter,
+  UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
+  EditorSearch, SearchReplacePanel, RequestFilter,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer;
 
 type
@@ -53,8 +54,8 @@ type
     
     FResponseViewer: TResponseViewerHost;
     FFilterBar: TSearchBar;
-    FSearchBar: TSearchBar;
-    FSearch: TEditorSearch;
+    FSearchPanel: TSearchReplacePanel;
+    FSearch: ITextSearch;
     FHeadersEditor: TSynEdit;
     FRequestEditor: TSynEdit;
     FDebugEditor: TListView;
@@ -79,8 +80,6 @@ type
     procedure InitializeUI;
     procedure ApplyRequestFilter(const AQuery: string);
     procedure SelectFirstMatch(const AQuery: string; ABackwards: Boolean);
-    procedure SearchTyped(const AQuery: string);
-    procedure SearchStep(const AQuery: string; ABackwards: Boolean);
     procedure SetupColors;
     procedure SetupTreeView;
     procedure SetupEditor;
@@ -136,7 +135,9 @@ type
     procedure ExecuteCurrentRequest;
     procedure ExecuteAllRequests;
     procedure StopExecution;
-    procedure FocusSearch;
+    procedure ShowSearch(AWithReplace: Boolean);
+    { hides the panel when the focus is in the source pane; False if there was nothing to do }
+    function CloseSearch: Boolean;
     procedure FindAgain(ABackwards: Boolean);
     function GetEndpointIndexAtCursor: Integer; // -1 if cursor is not inside any endpoint
     
@@ -194,7 +195,6 @@ end;
 destructor THttpWorkspace.Destroy;
 begin
   FParserWrapper.Free;
-  FSearch.Free;
   FResponseViewer.Free;
   inherited Destroy;
 end;
@@ -428,13 +428,6 @@ begin
   FEditorHeader.Parent := FEditorPanel;
   FEditorHeader.Caption := 'Source';
 
-  FSearchBar := TSearchBar.CreateWithHint(Self,
-    'Search text (Enter: next, Shift+Enter: previous)');
-  FSearchBar.Parent := FEditorPanel;
-  FSearchBar.Align := alBottom;
-  FSearchBar.OnQuery := @SearchTyped;
-  FSearchBar.OnSearch := @SearchStep;
-
   // Editor
   FEditor := TSynEdit.Create(Self);
   FEditor.Parent := FEditorPanel;
@@ -450,6 +443,9 @@ begin
   FEditor.Highlighter := FHighlighter;
   FEditorHeader.Pane := FEditor;
   FSearch := TEditorSearch.Create(FEditor);
+  FSearchPanel := TSearchReplacePanel.CreateFor(Self, FSearch);
+  FSearchPanel.Parent := FEditorPanel;
+  FSearchPanel.Align := alBottom;
 end;
 
 procedure THttpWorkspace.SetEditorTitle(const ATitle: string);
@@ -575,7 +571,8 @@ begin
   StyleEditor(FEditor);
   FResponseViewer.ApplyTheme;
   FFilterBar.ApplyTheme;
-  FSearchBar.ApplyTheme;
+  FSearchPanel.ApplyTheme;
+  FEditor.HighlightAllColor.Background := Palette[tcSelected];
   StyleEditor(FHeadersEditor);
   StyleEditor(FRequestEditor);
   StyleNativeWindow(FTreeView);
@@ -989,24 +986,32 @@ begin
   FTreeView.Selected[Node] := True;
 end;
 
-procedure THttpWorkspace.SearchTyped(const AQuery: string);
+procedure THttpWorkspace.ShowSearch(AWithReplace: Boolean);
 begin
-  FSearchBar.ShowFound(FSearch.FindFirst(AQuery));
+  FSearchPanel.Open(AWithReplace);
 end;
 
-procedure THttpWorkspace.SearchStep(const AQuery: string; ABackwards: Boolean);
+function THttpWorkspace.CloseSearch: Boolean;
+var
+  Active: TWinControl;
 begin
-  FSearchBar.ShowFound(FSearch.FindNext(AQuery, ABackwards));
-end;
-
-procedure THttpWorkspace.FocusSearch;
-begin
-  FSearchBar.Activate;
+  Active := Screen.ActiveControl;
+  Result := FSearchPanel.Visible and (Active <> nil) and
+    ((Active = FEditorPanel) or FEditorPanel.IsParentOf(Active));
+  if not Result then Exit;
+  FSearchPanel.Close;
+  FEditor.SetFocus;
 end;
 
 procedure THttpWorkspace.FindAgain(ABackwards: Boolean);
 begin
-  FSearchBar.Search(ABackwards);
+  if not FSearchPanel.HasQuery then
+    FSearchPanel.Open(False)
+  else
+  begin
+    if FEditor.CanFocus then FEditor.SetFocus;
+    FSearchPanel.Find(ABackwards);
+  end;
 end;
 
 procedure THttpWorkspace.TreeViewInitNode(Sender: TBaseVirtualTree;

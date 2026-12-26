@@ -93,8 +93,7 @@ begin
   begin
     Hint := TAction(AAction).Hint;
     if TAction(AAction).ShortCut <> 0 then
-      //Hint := Hint + ' (' + ShortCutToText(TAction(AAction).ShortCut) + ')';
-      Hint := Hint + ' (' + IntToStr(AImageIndex) + ')';
+      Hint := Hint + ' (' + ShortCutToText(TAction(AAction).ShortCut) + ')';
   end;
   FitWidth;
 end;
@@ -107,9 +106,9 @@ begin
   Bmp := Graphics.TBitmap.Create;
   try
     Bmp.Canvas.Font.Assign(Font);
-    W := Bmp.Canvas.TextWidth(FText) + Scale96ToForm(24);
+    W := Bmp.Canvas.TextWidth(FText) + Scale96ToFont(24);
     if (FImages <> nil) and (FImageIndex >= 0) then
-      Inc(W, FImages.Width + Scale96ToForm(6));
+      Inc(W, FImages.Width + Scale96ToFont(6));
     Width := W;
   finally
     Bmp.Free;

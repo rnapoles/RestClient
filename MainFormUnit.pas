@@ -226,6 +226,7 @@ begin
   ActFileSaveAs.ShortCut := KeyToShortCut(VK_S, [ssCtrl, ssShift]);
   ActFileClose.ShortCut := KeyToShortCut(VK_W, [ssCtrl]);
   ActEditFind.ShortCut := KeyToShortCut(VK_F, [ssCtrl]);
+  ActEditReplace.ShortCut := KeyToShortCut(VK_H, [ssCtrl]);
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
   
@@ -321,7 +322,7 @@ begin
   AddButton(ActFileOpen, 'Open', 1);
   AddButton(ActFileSave, 'Save', 2);
   Inc(X, Scale96ToForm(16));
-  AddButton(ActRequestRun, 'Run', 3);
+  AddButton(ActRequestRun, 'Run', -1, True);
   AddButton(ActRequestRunAll, 'Run all', 4);
   AddButton(ActRequestStop, 'Stop', 5);
   Inc(X, Scale96ToForm(16));
@@ -497,6 +498,14 @@ begin
     else
       TabControl.ActivePageIndex := (TabControl.ActivePageIndex + 1) mod Count;
     TabControlChange(TabControl);
+  end
+  else if (Key = VK_F) and (Shift = [ssCtrl]) and (CurrentWorkspace <> nil) then
+    CurrentWorkspace.ShowSearch(False)
+  else if (Key = VK_H) and (Shift = [ssCtrl]) and (CurrentWorkspace <> nil) then
+    CurrentWorkspace.ShowSearch(True)
+  else if (Key = VK_ESCAPE) and (Shift = []) and (CurrentWorkspace <> nil) then
+  begin
+    if not CurrentWorkspace.CloseSearch then Exit;
   end
   else if (Key = VK_F3) and (CurrentWorkspace <> nil) then
     CurrentWorkspace.FindAgain(ssShift in Shift)
@@ -955,7 +964,7 @@ begin
   Workspace := CurrentWorkspace;
   if Assigned(Workspace) then
   begin
-    Workspace.FocusSearch;
+    Workspace.ShowSearch(False);
   end;
 end;
 
@@ -965,10 +974,7 @@ var
 begin
   Workspace := CurrentWorkspace;
   if Assigned(Workspace) then
-  begin
-    // TSynEdit doesn't have SearchEngine in this version
-    ShowMessage('Replace: Use Ctrl+H when focus is in the editor');
-  end;
+    Workspace.ShowSearch(True);
 end;
 
 // Request Actions
