@@ -5,7 +5,7 @@ unit RequestResult;
 interface
 
 uses
-  SysUtils, HttpFileAST, HttpFileResponses;
+  SysUtils, HttpFileAST, HttpFileResponses, HttpFileAssertions;
 
 type
   { what one executed request hands from the worker thread to the UI }
@@ -14,15 +14,16 @@ type
     FName: string;
     FRequestText: string;
     FResponse: THttpResponse;
-    FAssertionsPassed: Boolean;
+    FAssertions: TAssertionResultArray;
     function Describe(AEndpoint: TEndpoint): string;
   public
     { copies everything: the arguments may change once this returns }
     constructor Create(const AName: string; AResponse: THttpResponse;
-      AEndpoint: TEndpoint; AAssertionsPassed: Boolean);
+      AEndpoint: TEndpoint; const AAssertions: TAssertionResultArray);
     { a 2xx or 3xx answer whose assertions all hold }
     function Succeeded: Boolean;
     destructor Destroy; override;
+    property Assertions: TAssertionResultArray read FAssertions;
     property Name: string read FName;
     property RequestText: string read FRequestText;
     property Response: THttpResponse read FResponse;
@@ -31,11 +32,11 @@ type
 implementation
 
 constructor TRequestResult.Create(const AName: string; AResponse: THttpResponse;
-  AEndpoint: TEndpoint; AAssertionsPassed: Boolean);
+  AEndpoint: TEndpoint; const AAssertions: TAssertionResultArray);
 begin
   inherited Create;
   FName := AName;
-  FAssertionsPassed := AAssertionsPassed;
+  FAssertions := Copy(AAssertions); // the executor's own array stays on its thread
   FResponse := THttpResponse.Create;
   FResponse.Assign(AResponse);
   FRequestText := Describe(AEndpoint);
@@ -43,7 +44,7 @@ end;
 
 function TRequestResult.Succeeded: Boolean;
 begin
-  Result := FAssertionsPassed and (FResponse.StatusCode >= 200)
+  Result := (AssertionFailureCount(FAssertions) = 0) and (FResponse.StatusCode >= 200)
     and (FResponse.StatusCode < 400);
 end;
 

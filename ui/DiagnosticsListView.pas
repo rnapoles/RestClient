@@ -55,8 +55,11 @@ begin
       Item := ADiagnostics[I];
       FPositions[I] := Point(Item.Column, Item.Row);
       FSeverities[I] := Item.Severity;
-      Items.Add(Format('[%d:%d] %s: %s',
-        [Item.Row, Item.Column, SeverityName(Item.Severity), Item.Message]));
+      if Item.Row > 0 then
+        Items.Add(Format('[%d:%d] %s: %s',
+          [Item.Row, Item.Column, SeverityName(Item.Severity), Item.Message]))
+      else // no position, see TDiagnosticsController.AddAssertions
+        Items.Add(Format('%s: %s', [SeverityName(Item.Severity), Item.Message]));
     end;
   finally
     Items.EndUpdate;

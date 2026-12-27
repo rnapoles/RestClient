@@ -978,6 +978,7 @@ begin
   FIsExecuting := True;
   FCompletedInRun := 0;
   FLastRequestSucceeded := False;
+  FDiagnostics.ClearAssertions;
   FProgress.Start(Length(AIndexes));
   FProgressTimer.Enabled := True;
   NotifyStatusChanged;
@@ -1037,6 +1038,7 @@ begin
   FParserWrapper.StoreResponse(AResult.Name, AResult.Response);
   FRequestEditor.Lines.Text := AResult.RequestText;
   ShowResponse(ReceivedResponse(AResult.Response));
+  FDiagnostics.AddAssertions(AResult.Name, AResult.Assertions);
 end;
 
 procedure THttpWorkspace.RunFinished(AOutcome: TRunOutcome; const AMessage: string);

@@ -11,7 +11,7 @@ interface
 
 uses
   Classes, SysUtils, HttpFileParser, HttpFileAST, HttpFileResponses,
-  HttpFileExecutor, HttpFilePrompts, HttpFileAssertions, AbortableCurlExecutor,
+  HttpFileExecutor, HttpFilePrompts, AbortableCurlExecutor,
   SynchronizedPromptProvider, ExecutionListenerIntf, RequestResult;
 
 type
@@ -138,7 +138,7 @@ procedure TRequestRunThread.HandleExecuted(ASender: TObject;
 begin
   FResult := TRequestResult.Create(ARequestName, AResponse,
     FParser.HttpFile.Endpoints[FIndexes[FPosition]],
-    AssertionFailureCount(TRequestExecutor(ASender).LastAssertions) = 0);
+    TRequestExecutor(ASender).LastAssertions);
   try
     Synchronize(@DeliverCompleted);
   finally
