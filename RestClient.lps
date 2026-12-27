@@ -12,7 +12,7 @@
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
         <CursorPos X="-1" Y="-1"/>
-        <UsageCount Value="58"/>
+        <UsageCount Value="36"/>
       </Unit>
       <Unit>
         <Filename Value="MainFormUnit.pas"/>
@@ -20,19 +20,19 @@
         <ComponentName Value="MainForm"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <TopLine Value="1477"/>
-        <CursorPos X="35" Y="1484"/>
-        <UsageCount Value="58"/>
+        <TopLine Value="178"/>
+        <CursorPos X="8" Y="188"/>
+        <UsageCount Value="36"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="HttpWorkspace.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="185"/>
-        <CursorPos X="38" Y="199"/>
-        <UsageCount Value="58"/>
+        <CursorPos X="18" Y="198"/>
+        <UsageCount Value="36"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -41,17 +41,17 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="184"/>
         <CursorPos X="17" Y="184"/>
-        <UsageCount Value="55"/>
+        <UsageCount Value="33"/>
       </Unit>
       <Unit>
         <Filename Value="UITheme.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="42"/>
+        <UsageCount Value="20"/>
       </Unit>
       <Unit>
         <Filename Value="UIControls.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="42"/>
+        <UsageCount Value="20"/>
       </Unit>
       <Unit>
         <Filename Value="mainform.pas"/>
@@ -61,13 +61,13 @@
         <UnitName Value="MainForm"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="27" Y="15"/>
-        <UsageCount Value="18"/>
+        <UsageCount Value="20"/>
       </Unit>
       <Unit>
         <Filename Value="MainFormUnit.lfm"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="17" Y="3"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
         <DefaultSyntaxHighlighter Value="LFM"/>
       </Unit>
       <Unit>
@@ -76,61 +76,64 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="3208"/>
         <CursorPos X="25" Y="3219"/>
-        <UsageCount Value="13"/>
+        <UsageCount Value="15"/>
       </Unit>
       <Unit>
         <Filename Value="libs\CurlRequestExecutor.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="20"/>
         <CursorPos X="3" Y="28"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="12"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileAST.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="295"/>
         <CursorPos X="26" Y="307"/>
-        <UsageCount Value="13"/>
+        <UsageCount Value="15"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileExecutor.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="75"/>
-        <CursorPos X="14" Y="89"/>
+        <EditorIndex Value="4"/>
+        <TopLine Value="15"/>
+        <CursorPos Y="182"/>
         <UsageCount Value="16"/>
+        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileParser.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="72"/>
-        <CursorPos X="14" Y="91"/>
-        <UsageCount Value="9"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="2"/>
+        <TopLine Value="309"/>
+        <CursorPos X="22" Y="324"/>
+        <UsageCount Value="11"/>
+        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileLexer.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="19"/>
         <CursorPos X="3" Y="33"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\objpas\classes\classesh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="415"/>
         <CursorPos X="3" Y="429"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\fpc\3.2.2\source\rtl\inc\objpash.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="239"/>
         <CursorPos X="49" Y="220"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\jsonpath\jsonpath\src\TestJSONWriter.lpr"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\lcl\forms.pp"/>
@@ -138,7 +141,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="47"/>
         <CursorPos X="53" Y="62"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="13"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\lcl\graphics.pp"/>
@@ -146,21 +149,21 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="257"/>
         <CursorPos X="8" Y="273"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpParserWrapper.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="50"/>
         <CursorPos Y="67"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="154"/>
-        <CursorPos X="23" Y="165"/>
-        <UsageCount Value="22"/>
+        <TopLine Value="139"/>
+        <CursorPos X="25" Y="152"/>
+        <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -168,14 +171,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="212"/>
         <CursorPos X="3" Y="102"/>
-        <UsageCount Value="9"/>
+        <UsageCount Value="11"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileResponses.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="30"/>
         <CursorPos X="24" Y="42"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\components\synedit\synhighlighterxml.pas"/>
@@ -183,7 +186,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="91"/>
         <CursorPos X="13" Y="105"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="C:\lazarus\components\synedit\synhighlighterhtml.pp"/>
@@ -191,41 +194,78 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="229"/>
         <CursorPos X="19" Y="241"/>
-        <UsageCount Value="8"/>
-      </Unit>
-      <Unit>
-        <Filename Value="libs\HttpFileSelectors.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="38"/>
-        <CursorPos Y="52"/>
-        <UsageCount Value="8"/>
-      </Unit>
-      <Unit>
-        <Filename Value="libs\HttpFileFunctions.pas"/>
-        <EditorIndex Value="3"/>
-        <TopLine Value="306"/>
-        <CursorPos X="52" Y="321"/>
-        <UsageCount Value="19"/>
-        <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="execution\RequestRunThread.pas"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="4"/>
-        <TopLine Value="124"/>
-        <CursorPos X="10" Y="142"/>
-        <UsageCount Value="19"/>
-        <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="C:\lazarus\lcl\include\graphic.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="156"/>
-        <CursorPos Y="171"/>
         <UsageCount Value="10"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="246" Column="25" TopLine="222"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="253" Column="26" TopLine="229"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="261" Column="28" TopLine="237"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="268" Column="20" TopLine="245"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="273" Column="25" TopLine="249"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="294" Column="24" TopLine="270"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="302" Column="28" TopLine="278"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="313" Column="25" TopLine="289"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="332" Column="27" TopLine="308"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="340" Column="31" TopLine="316"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="349" Column="26" TopLine="326"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="357" Column="28" TopLine="333"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="365" Column="25" TopLine="341"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="371" Column="23" TopLine="347"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="378" Column="26" TopLine="354"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="379" Column="31" TopLine="355"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="391" Column="22" TopLine="367"/>
+      </Position>
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="400" Column="5" TopLine="374"/>
@@ -276,75 +316,7 @@
       </Position>
       <Position>
         <Filename Value="HttpParserWrapper.pas"/>
-        <Caret Line="165" Column="23" TopLine="154"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="199" Column="38" TopLine="184"/>
-      </Position>
-      <Position>
-        <Filename Value="execution\RequestRunThread.pas"/>
-        <Caret Line="117" Column="28" TopLine="103"/>
-      </Position>
-      <Position>
-        <Filename Value="execution\RequestRunThread.pas"/>
-        <Caret Line="116" Column="44" TopLine="103"/>
-      </Position>
-      <Position>
-        <Filename Value="execution\RequestRunThread.pas"/>
-        <Caret Line="31" Column="29" TopLine="16"/>
-      </Position>
-      <Position>
-        <Filename Value="execution\RequestRunThread.pas"/>
-        <Caret Line="116" Column="43" TopLine="101"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="192" TopLine="178"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1492" TopLine="1468"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1471" TopLine="1468"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1487" TopLine="1468"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1482" Column="31" TopLine="1468"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="204" Column="15" TopLine="190"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1484" Column="3" TopLine="1476"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="204" Column="15" TopLine="190"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1484" Column="3" TopLine="1476"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="204" Column="15" TopLine="190"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="1484" Column="3" TopLine="1476"/>
-      </Position>
-      <Position>
-        <Filename Value="MainFormUnit.pas"/>
-        <Caret Line="204" Column="15" TopLine="190"/>
+        <Caret Line="152" Column="25" TopLine="139"/>
       </Position>
     </JumpHistory>
     <RunParams>

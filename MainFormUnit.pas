@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
-  ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
+  ActnList, StdCtrls, ExtCtrls, Buttons, LCLType, SynEditKeyCmds,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
   ExportContextIntf, CodeExporter, CodeGenerator, RequestNavigator,
   ResponseSnapshot, ResponseExporter,
@@ -75,6 +75,10 @@ type
     ActThemeLight: TAction;
     ActThemeDark: TAction;
     ActLogCopy: TAction;
+    ActEditDuplicateLine: TAction;
+    ActEditMoveLineUp: TAction;
+    ActEditMoveLineDown: TAction;
+    ActLogClear: TAction;
     ImageList: TImageList;
     ExplorerPopup: TPopupMenu;
     LogPopup: TPopupMenu;
@@ -160,6 +164,12 @@ type
     MenuExplorerCopyCurl: TMenuItem;
     MenuExplorerCopyCurlWindows: TMenuItem;
     MenuLogCopy: TMenuItem;
+    MenuEditSep4: TMenuItem;
+    MenuEditDuplicateLine: TMenuItem;
+    MenuEditMoveLineUp: TMenuItem;
+    MenuEditMoveLineDown: TMenuItem;
+    MenuViewClearLog: TMenuItem;
+    MenuLogClear: TMenuItem;
     
     // Tab control
     TabControl: TPageControl;
@@ -217,6 +227,10 @@ type
     procedure ActExplorerCopyCurlExecute(Sender: TObject);
     procedure ActViewThemeExecute(Sender: TObject);
     procedure ActLogCopyExecute(Sender: TObject);
+    procedure ActEditDuplicateLineExecute(Sender: TObject);
+    procedure ActEditMoveLineUpExecute(Sender: TObject);
+    procedure ActEditMoveLineDownExecute(Sender: TObject);
+    procedure ActLogClearExecute(Sender: TObject);
     procedure ExplorerPopupPopup(Sender: TObject);
     
     procedure TabControlChange(Sender: TObject);
@@ -248,6 +262,7 @@ type
     function GetWorkspace(AIndex: Integer): THttpWorkspace;
     procedure UpdateActions;
     procedure UpdateStatusBar;
+    procedure RunEditorCommand(ACommand: TSynEditorCommand);
     procedure UpdateTabCaption(AWorkspace: THttpWorkspace);
     procedure OnWorkspaceModified(ASender: TObject);
     procedure OnWorkspaceStatus(ASender: TObject);
@@ -296,7 +311,8 @@ uses
   Math, WorkspaceExportContext, ExplorerExportContext, ClipboardTextSink,
   DialogExportPrompt, CurlCommandBuilder, WindowsCurlCommandBuilder,
   CurlGenerator, PostmanCollectionGenerator,
-  FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore;
+  FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore,
+  MoveLineDownCommand;
 
 { TMainForm }
 
@@ -334,6 +350,10 @@ begin
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
   ActRequestStop.ShortCut := KeyToShortCut(VK_F5, [ssShift]);
+  ActViewDebug.ShortCut := KeyToShortCut(VK_L, [ssCtrl]);
+  ActEditDuplicateLine.ShortCut := KeyToShortCut(VK_D, [ssCtrl]);
+  ActEditMoveLineUp.ShortCut := KeyToShortCut(VK_UP, [ssCtrl, ssShift]);
+  ActEditMoveLineDown.ShortCut := KeyToShortCut(VK_DOWN, [ssCtrl, ssShift]);
   ActRequestRunAndNext.ShortCut := KeyToShortCut(VK_F6, []);
   
   BuildChrome;
@@ -743,6 +763,10 @@ begin
   ActEditFind.Enabled := HasFile;
   ActEditReplace.Enabled := HasFile;
   ActEditFormat.Enabled := HasFile and not Workspace.IsExecuting;
+  ActEditDuplicateLine.Enabled := HasFile;
+  ActEditMoveLineUp.Enabled := HasFile;
+  ActEditMoveLineDown.Enabled := HasFile;
+  ActLogClear.Enabled := HasFile;
   
   // Request actions
   // Run is enabled only when the editor cursor is inside an endpoint block.
@@ -1185,6 +1209,28 @@ begin
     Workspace.Editor.Redo;
 end;
 
+procedure TMainForm.RunEditorCommand(ACommand: TSynEditorCommand);
+begin
+  if CurrentWorkspace <> nil then
+    CurrentWorkspace.Editor.CommandProcessor(ACommand, '', nil);
+end;
+
+procedure TMainForm.ActEditDuplicateLineExecute(Sender: TObject);
+begin
+  RunEditorCommand(ecDuplicateLine);
+end;
+
+procedure TMainForm.ActEditMoveLineUpExecute(Sender: TObject);
+begin
+  RunEditorCommand(ecMoveLineUp);
+end;
+
+procedure TMainForm.ActEditMoveLineDownExecute(Sender: TObject);
+begin
+  if CurrentWorkspace <> nil then
+    MoveLineDown(CurrentWorkspace.Editor);
+end;
+
 procedure TMainForm.ActEditCutExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
@@ -1295,6 +1341,12 @@ procedure TMainForm.ActLogCopyExecute(Sender: TObject);
 begin
   if CurrentWorkspace <> nil then
     CurrentWorkspace.CopyLog;
+end;
+
+procedure TMainForm.ActLogClearExecute(Sender: TObject);
+begin
+  if CurrentWorkspace <> nil then
+    CurrentWorkspace.ClearLog;
 end;
 
 // Request Actions

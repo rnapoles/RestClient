@@ -296,6 +296,22 @@ object MainForm: TMainForm
       Caption = '&Copy'
       OnExecute = ActLogCopyExecute
     end
+    object ActEditDuplicateLine: TAction
+      Caption = 'D&uplicate Line'
+      OnExecute = ActEditDuplicateLineExecute
+    end
+    object ActEditMoveLineUp: TAction
+      Caption = 'Move Line U&p'
+      OnExecute = ActEditMoveLineUpExecute
+    end
+    object ActEditMoveLineDown: TAction
+      Caption = 'Move Line Do&wn'
+      OnExecute = ActEditMoveLineDownExecute
+    end
+    object ActLogClear: TAction
+      Caption = 'C&lear Log'
+      OnExecute = ActLogClearExecute
+    end
   end
   object MainMenu: TMainMenu
     Images = ImageList
@@ -489,6 +505,18 @@ object MainForm: TMainForm
       object MenuEditReplace: TMenuItem
         Action = ActEditReplace
       end
+      object MenuEditSep4: TMenuItem
+        Caption = '-'
+      end
+      object MenuEditDuplicateLine: TMenuItem
+        Action = ActEditDuplicateLine
+      end
+      object MenuEditMoveLineUp: TMenuItem
+        Action = ActEditMoveLineUp
+      end
+      object MenuEditMoveLineDown: TMenuItem
+        Action = ActEditMoveLineDown
+      end
       object MenuEditSep3: TMenuItem
         Caption = '-'
       end
@@ -561,6 +589,9 @@ object MainForm: TMainForm
       object MenuViewDebug: TMenuItem
         Action = ActViewDebug
       end
+      object MenuViewClearLog: TMenuItem
+        Action = ActLogClear
+      end
       object MenuViewTheme: TMenuItem
         Action = ActViewTheme
         object MenuViewThemeSystem: TMenuItem
@@ -627,6 +658,9 @@ object MainForm: TMainForm
     Top = 100
     object MenuLogCopy: TMenuItem
       Action = ActLogCopy
+    end
+    object MenuLogClear: TMenuItem
+      Action = ActLogClear
     end
   end
   object OpenDialog: TOpenDialog

@@ -180,6 +180,7 @@ type
     procedure SetLogPopup(AMenu: TPopupMenu);
     { copies the selected log lines }
     procedure CopyLog;
+    procedure ClearLog;
     
     procedure ShowExplorer(AVisible: Boolean);
     procedure ShowInspector(AVisible: Boolean);
@@ -767,6 +768,11 @@ end;
 procedure THttpWorkspace.SetLogPopup(AMenu: TPopupMenu);
 begin
   FDebugEditor.PopupMenu := AMenu;
+end;
+
+procedure THttpWorkspace.ClearLog;
+begin
+  FDebugEditor.Items.Clear;
 end;
 
 procedure THttpWorkspace.Log(const AMessage: string; ASeverity: THttpSeverity);
