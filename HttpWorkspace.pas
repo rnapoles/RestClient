@@ -134,6 +134,8 @@ type
     procedure CreateNew;
     procedure LoadFromFile(const AFileName: string);
     function SaveToFile(const AFileName: string): Boolean;
+    { shows unsaved text recovered from an earlier run }
+    procedure RestoreDraft(const AFileName, AText: string);
     function Save: Boolean;
     
     procedure Parse;
@@ -669,13 +671,25 @@ end;
 
 procedure THttpWorkspace.LoadFromFile(const AFileName: string);
 begin
-  FFilePath := AFileName;
   FEditor.Lines.LoadFromFile(AFileName);
+  FFilePath := AFileName;
   FModified := False;
   
   SetEditorTitle('Source: ' + ExtractFileName(AFileName));
   Parse;
   
+  if Assigned(FOnModifiedChanged) then
+    FOnModifiedChanged(Self);
+end;
+
+procedure THttpWorkspace.RestoreDraft(const AFileName, AText: string);
+begin
+  FFilePath := AFileName;
+  FEditor.Lines.Text := AText;
+  FModified := True;
+  if AFileName <> '' then
+    SetEditorTitle('Source: ' + ExtractFileName(AFileName));
+  Parse;
   if Assigned(FOnModifiedChanged) then
     FOnModifiedChanged(Self);
 end;

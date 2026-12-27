@@ -37,6 +37,16 @@ object MainForm: TMainForm
       Hint = 'Open HTTP File'
       OnExecute = ActFileOpenExecute
     end
+    object ActFileOpenRecent: TAction
+      Caption = 'Open &Recent'
+      DisableIfNoHandler = False
+      Hint = 'Reopen a recently used file'
+    end
+    object ActFileClearRecent: TAction
+      Caption = '&Clear Recent Files'
+      Hint = 'Clear the recent files list'
+      OnExecute = ActFileClearRecentExecute
+    end
     object ActFileSave: TAction
       Caption = '&Save'
       Hint = 'Save File'
@@ -256,6 +266,15 @@ object MainForm: TMainForm
           FF00FFFFFF00FFFFFF00FFFFFF00FFFFFF00FFFFFF00FFFFFF00
         }
         ImageIndex = 1
+      end
+      object MenuFileRecent: TMenuItem
+        Action = ActFileOpenRecent
+        object MenuFileRecentSep: TMenuItem
+          Caption = '-'
+        end
+        object MenuFileRecentClear: TMenuItem
+          Action = ActFileClearRecent
+        end
       end
       object MenuFileSave: TMenuItem
         Action = ActFileSave

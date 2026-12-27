@@ -8,7 +8,8 @@ uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
-  ExportContextIntf, CodeExportMenu, ExplorerContextMenu, RequestNavigator;
+  ExportContextIntf, CodeExportMenu, ExplorerContextMenu, RequestNavigator,
+  SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu;
 
 type
 
@@ -19,6 +20,8 @@ type
     ActionList: TActionList;
     ActFileNew: TAction;
     ActFileOpen: TAction;
+    ActFileOpenRecent: TAction;
+    ActFileClearRecent: TAction;
     ActFileSave: TAction;
     ActFileSaveAs: TAction;
     ActFileClose: TAction;
@@ -56,6 +59,9 @@ type
     MenuFile: TMenuItem;
     MenuFileNew: TMenuItem;
     MenuFileOpen: TMenuItem;
+    MenuFileRecent: TMenuItem;
+    MenuFileRecentSep: TMenuItem;
+    MenuFileRecentClear: TMenuItem;
     MenuFileSave: TMenuItem;
     MenuFileSaveAs: TMenuItem;
     MenuFileSep1: TMenuItem;
@@ -111,6 +117,7 @@ type
     
     procedure ActFileNewExecute(Sender: TObject);
     procedure ActFileOpenExecute(Sender: TObject);
+    procedure ActFileClearRecentExecute(Sender: TObject);
     procedure ActFileSaveExecute(Sender: TObject);
     procedure ActFileSaveAsExecute(Sender: TObject);
     procedure ActFileCloseExecute(Sender: TObject);
@@ -150,7 +157,18 @@ type
     FInspectorVisible: Boolean;
     FDebugVisible: Boolean;
     
+    FRecentFiles: TRecentFiles;
+    FSessionStore: ISessionStore;
+    FAutosave: TSessionAutosave;
+    FDiscarded: TFPList; // workspaces whose changes were refused while closing
+
     procedure CreateNewWorkspace;
+    procedure OpenFile(const AFileName: string);
+    procedure OpenRecentFile(const AFileName: string);
+    function SaveWorkspace(AWorkspace: THttpWorkspace; const AFileName: string): Boolean;
+    function CaptureSession: TSessionState;
+    procedure RestoreSession;
+    procedure RestoreTab(const ATab: TSessionTab);
     function GetCurrentWorkspace: THttpWorkspace;
     function GetWorkspace(AIndex: Integer): THttpWorkspace;
     procedure UpdateActions;
@@ -203,7 +221,7 @@ implementation
 
 uses
   Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt,
-  FormatDocumentCommand;
+  FormatDocumentCommand, JsonSessionStore;
 
 { TMainForm }
 
@@ -251,8 +269,17 @@ begin
   OnShow := @HandleShow;
   Screen.AddHandlerActiveControlChanged(@ActiveControlChanged);
   
-  // Create initial workspace
-  CreateNewWorkspace;
+  FDiscarded := TFPList.Create;
+  FRecentFiles := TRecentFiles.Create(GetAppConfigDir(False) + 'recent.txt');
+  TRecentFilesMenu.Create(Self, FRecentFiles, ActionList, MenuFileRecent,
+    ActFileOpenRecent, ActFileClearRecent, @OpenRecentFile);
+  FSessionStore := TJsonSessionStore.Create(GetAppConfigDir(False) + 'session.json');
+  FAutosave := TSessionAutosave.Create(Self, @CaptureSession, FSessionStore);
+
+  RestoreSession;
+  if TabControl.PageCount = 0 then
+    CreateNewWorkspace;
+  FAutosave.Start; // only now: a tick must not overwrite a half restored session
   UpdateActions;
   WindowState:= wsMaximized;
 end;
@@ -262,6 +289,8 @@ begin
   Screen.RemoveHandlerActiveControlChanged(@ActiveControlChanged);
   FFadeTimer.Enabled := False;
   FreeAndNil(FButtons);
+  FreeAndNil(FDiscarded);
+  FreeAndNil(FRecentFiles);
   CloseAction := caFree;
 end;
 
@@ -271,6 +300,7 @@ var
   Workspace: THttpWorkspace;
 begin
   CanClose := True;
+  FDiscarded.Clear;
   
   // Check all tabs for unsaved changes
   for I := TabControl.PageCount - 1 downto 0 do
@@ -282,10 +312,15 @@ begin
       if not PromptSaveChanges(Workspace) then
       begin
         CanClose := False;
+        FDiscarded.Clear; // still open: keep protecting every draft
         Exit;
       end;
+      if Workspace.Modified then
+        FDiscarded.Add(Workspace); // answered "No"
     end;
   end;
+  FAutosave.Stop;
+  FAutosave.SaveNow;
 end;
 
 procedure TMainForm.BuildChrome;
@@ -783,7 +818,7 @@ begin
         begin
           SaveDialog.FileName := '';
           if SaveDialog.Execute then
-            Result := AWorkspace.SaveToFile(SaveDialog.FileName)
+            Result := SaveWorkspace(AWorkspace, SaveDialog.FileName)
           else
             Result := False;
         end;
@@ -820,46 +855,134 @@ begin
 end;
 
 procedure TMainForm.ActFileOpenExecute(Sender: TObject);
+begin
+  if OpenDialog.Execute then
+    OpenFile(OpenDialog.FileName);
+end;
+
+procedure TMainForm.ActFileClearRecentExecute(Sender: TObject);
+begin
+  FRecentFiles.Clear;
+end;
+
+procedure TMainForm.OpenRecentFile(const AFileName: string);
+begin
+  if FileExists(AFileName) then
+    OpenFile(AFileName)
+  else
+  begin
+    MessageDlg('Open Recent', Format('"%s" no longer exists.', [AFileName]),
+      mtWarning, [mbOK], 0);
+    FRecentFiles.Remove(AFileName);
+  end;
+end;
+
+procedure TMainForm.OpenFile(const AFileName: string);
 var
   Workspace: THttpWorkspace;
   I: Integer;
 begin
-  if OpenDialog.Execute then
+  for I := 0 to TabControl.PageCount - 1 do
   begin
-    // Check if file is already open
-    for I := 0 to TabControl.PageCount - 1 do
+    Workspace := GetWorkspace(I);
+    if Assigned(Workspace) and (Workspace.FilePath <> '') and
+       SameFileName(ExpandFileName(Workspace.FilePath), ExpandFileName(AFileName)) then
     begin
-      Workspace := GetWorkspace(I);
-      if Assigned(Workspace) and (Workspace.FilePath = OpenDialog.FileName) then
-      begin
-        TabControl.ActivePageIndex := I;
-        Exit;
-      end;
+      TabControl.ActivePageIndex := I;
+      TabControlChange(TabControl);
+      FRecentFiles.Add(AFileName);
+      Exit;
     end;
-    
-    // Check if current workspace is empty and unmodified
+  end;
+
+  // an untouched new tab is reused
+  Workspace := CurrentWorkspace;
+  if not (Assigned(Workspace) and (Workspace.FilePath = '') and
+     not Workspace.Modified and (Workspace.Editor.Lines.Count <= 3)) then
+  begin
+    CreateNewWorkspace;
     Workspace := CurrentWorkspace;
-    if Assigned(Workspace) and (Workspace.FilePath = '') and
-       not Workspace.Modified and (Workspace.Editor.Lines.Count <= 3) then
-    begin
-      // Reuse current tab
-      Workspace.LoadFromFile(OpenDialog.FileName);
-      TabControl.ActivePage.Caption := ExtractFileName(OpenDialog.FileName);
-    end
+  end;
+  Workspace.LoadFromFile(AFileName);
+  FRecentFiles.Add(AFileName);
+  UpdateActions;
+  UpdateStatusBar;
+end;
+
+function TMainForm.SaveWorkspace(AWorkspace: THttpWorkspace;
+  const AFileName: string): Boolean;
+begin
+  Result := AWorkspace.SaveToFile(AFileName);
+  if Result then
+    FRecentFiles.Add(AFileName);
+end;
+
+function TMainForm.CaptureSession: TSessionState;
+var
+  I, Count: Integer;
+  Workspace: THttpWorkspace;
+  Tab: TSessionTab;
+begin
+  Result := Default(TSessionState);
+  Count := 0;
+  SetLength(Result.Tabs, TabControl.PageCount);
+  for I := 0 to TabControl.PageCount - 1 do
+  begin
+    Workspace := GetWorkspace(I);
+    if not Assigned(Workspace) then
+      Continue;
+    Tab := Default(TSessionTab);
+    Tab.FilePath := Workspace.FilePath;
+    Tab.Modified := Workspace.Modified and (FDiscarded.IndexOf(Workspace) < 0);
+    if Tab.Modified then
+      Tab.Draft := Workspace.Editor.Lines.Text
+    else if Tab.FilePath = '' then
+      Continue; // an untouched or discarded new document: nothing to keep
+    if I = TabControl.ActivePageIndex then
+      Result.ActiveIndex := Count;
+    Result.Tabs[Count] := Tab;
+    Inc(Count);
+  end;
+  SetLength(Result.Tabs, Count);
+end;
+
+procedure TMainForm.RestoreSession;
+var
+  State: TSessionState;
+  I: Integer;
+  ActivePage: TTabSheet;
+begin
+  if not FSessionStore.Load(State) then
+    Exit;
+  ActivePage := nil;
+  for I := 0 to High(State.Tabs) do
+  begin
+    // a saved file that was since deleted or moved has nothing to restore
+    if not State.Tabs[I].Modified and not FileExists(State.Tabs[I].FilePath) then
+      Continue;
+    RestoreTab(State.Tabs[I]);
+    if I = State.ActiveIndex then
+      ActivePage := TabControl.ActivePage;
+  end;
+  if Assigned(ActivePage) then
+    TabControl.ActivePage := ActivePage;
+end;
+
+procedure TMainForm.RestoreTab(const ATab: TSessionTab);
+begin
+  CreateNewWorkspace;
+  try
+    if ATab.Modified then
+      CurrentWorkspace.RestoreDraft(ATab.FilePath, ATab.Draft)
     else
+      CurrentWorkspace.LoadFromFile(ATab.FilePath);
+  except
+    on E: Exception do
     begin
-      // Create new tab
-      CreateNewWorkspace;
-      Workspace := CurrentWorkspace;
-      if Assigned(Workspace) then
-      begin
-        Workspace.LoadFromFile(OpenDialog.FileName);
-        TabControl.ActivePage.Caption := ExtractFileName(OpenDialog.FileName);
-      end;
+      TabControl.ActivePage.Free;
+      MessageDlg('Restore', Format('Could not reopen "%s": %s',
+        [ATab.FilePath, E.Message]), mtWarning, [mbOK], 0);
     end;
-    
-    UpdateActions;
-    UpdateStatusBar;
   end;
 end;
 
@@ -892,7 +1015,7 @@ begin
   
   if SaveDialog.Execute then
   begin
-    if Workspace.SaveToFile(SaveDialog.FileName) then
+    if SaveWorkspace(Workspace, SaveDialog.FileName) then
     begin
       TabControl.ActivePage.Caption := ExtractFileName(SaveDialog.FileName);
       UpdateActions;
