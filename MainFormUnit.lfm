@@ -92,6 +92,11 @@ object MainForm: TMainForm
       Hint = 'Replace'
       OnExecute = ActEditReplaceExecute
     end
+    object ActEditFormat: TAction
+      Caption = 'F&ormat Document'
+      Hint = 'Format Document'
+      OnExecute = ActEditFormatExecute
+    end
     object ActRequestRun: TAction
       Caption = '&Run Request'
       Hint = 'Run Current Request'
@@ -336,6 +341,12 @@ object MainForm: TMainForm
       end
       object MenuEditReplace: TMenuItem
         Action = ActEditReplace
+      end
+      object MenuEditSep3: TMenuItem
+        Caption = '-'
+      end
+      object MenuEditFormat: TMenuItem
+        Action = ActEditFormat
       end
     end
     object MenuRequest: TMenuItem

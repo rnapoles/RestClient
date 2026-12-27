@@ -30,6 +30,7 @@ type
     ActEditPaste: TAction;
     ActEditFind: TAction;
     ActEditReplace: TAction;
+    ActEditFormat: TAction;
     ActRequestRun: TAction;
     ActRequestRunAll: TAction;
     ActRequestStop: TAction;
@@ -72,6 +73,8 @@ type
     MenuEditSep2: TMenuItem;
     MenuEditFind: TMenuItem;
     MenuEditReplace: TMenuItem;
+    MenuEditSep3: TMenuItem;
+    MenuEditFormat: TMenuItem;
     
     MenuRequest: TMenuItem;
     MenuRequestRun: TMenuItem;
@@ -120,6 +123,7 @@ type
     procedure ActEditPasteExecute(Sender: TObject);
     procedure ActEditFindExecute(Sender: TObject);
     procedure ActEditReplaceExecute(Sender: TObject);
+    procedure ActEditFormatExecute(Sender: TObject);
     
     procedure ActRequestRunExecute(Sender: TObject);
     procedure ActRequestRunAllExecute(Sender: TObject);
@@ -198,7 +202,8 @@ implementation
 {$R *.lfm}
 
 uses
-  Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt;
+  Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt,
+  FormatDocumentCommand;
 
 { TMainForm }
 
@@ -232,6 +237,7 @@ begin
   ActFileClose.ShortCut := KeyToShortCut(VK_W, [ssCtrl]);
   ActEditFind.ShortCut := KeyToShortCut(VK_F, [ssCtrl]);
   ActEditReplace.ShortCut := KeyToShortCut(VK_H, [ssCtrl]);
+  ActEditFormat.ShortCut := KeyToShortCut(VK_F, [ssCtrl, ssShift]);
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
   
@@ -636,6 +642,7 @@ begin
   ActEditPaste.Enabled := HasFile and Workspace.Editor.CanPaste;
   ActEditFind.Enabled := HasFile;
   ActEditReplace.Enabled := HasFile;
+  ActEditFormat.Enabled := HasFile and not Workspace.IsExecuting;
   
   // Request actions
   // Run is enabled only when the editor cursor is inside an endpoint block.
@@ -1001,6 +1008,20 @@ begin
   Workspace := CurrentWorkspace;
   if Assigned(Workspace) then
     Workspace.ShowSearch(True);
+end;
+
+procedure TMainForm.ActEditFormatExecute(Sender: TObject);
+var
+  Command: TFormatDocumentCommand;
+begin
+  if not Assigned(CurrentWorkspace) then
+    Exit;
+  Command := TFormatDocumentCommand.Create;
+  try
+    Command.Execute(CurrentWorkspace);
+  finally
+    Command.Free;
+  end;
 end;
 
 // Request Actions
