@@ -1,7 +1,7 @@
 object MainForm: TMainForm
-  Left = 318
+  Left = 391
   Height = 648
-  Top = 208
+  Top = 206
   Width = 1085
   Caption = 'HTTP File Client'
   ClientHeight = 648
@@ -16,11 +16,11 @@ object MainForm: TMainForm
   OnCreate = FormCreate
   object TabControl: TPageControl
     Left = 0
-    Height = 579
-    Top = 40
+    Height = 648
+    Top = 0
     Width = 1085
     Align = alClient
-    TabOrder = 1
+    TabOrder = 0
     OnChange = TabControlChange
   end
   object ActionList: TActionList
@@ -209,13 +209,95 @@ object MainForm: TMainForm
       Hint = 'About'
       OnExecute = ActHelpAboutExecute
     end
+    object ActFileMenu: TAction
+      Caption = '&File'
+      DisableIfNoHandler = False
+    end
+    object ActEditMenu: TAction
+      Caption = '&Edit'
+      DisableIfNoHandler = False
+    end
+    object ActRequestMenu: TAction
+      Caption = '&Request'
+      DisableIfNoHandler = False
+    end
+    object ActViewMenu: TAction
+      Caption = '&View'
+      DisableIfNoHandler = False
+    end
+    object ActToolsMenu: TAction
+      Caption = '&Tools'
+      DisableIfNoHandler = False
+    end
+    object ActHelpMenu: TAction
+      Caption = '&Help'
+      DisableIfNoHandler = False
+    end
+    object ActFileGenerate: TAction
+      Caption = '&Generate Code'
+      DisableIfNoHandler = False
+    end
+    object ActViewTheme: TAction
+      Caption = 'T&heme'
+      DisableIfNoHandler = False
+    end
+    object ActFileGenerateCurl: TAction
+      Caption = 'Shell script (.sh, or .bat via Target) with one curl command per request...'
+      OnExecute = ActFileGenerateCurlExecute
+    end
+    object ActFileGenerateCurlBatch: TAction
+      Caption = 'Windows batch file (.bat) with one curl command per request...'
+      OnExecute = ActFileGenerateCurlBatchExecute
+    end
+    object ActFileExportPostman: TAction
+      Caption = 'Export to &Postman...'
+      Hint = 'Export a Postman collection and environment'
+      OnExecute = ActFileExportPostmanExecute
+    end
+    object ActRequestCopyCurl: TAction
+      Caption = 'Copy as c&URL (bash)'
+      OnExecute = ActRequestCopyCurlExecute
+    end
+    object ActRequestCopyCurlWindows: TAction
+      Caption = 'Copy as cURL (Windows &cmd)'
+      OnExecute = ActRequestCopyCurlExecute
+    end
+    object ActExplorerCopyCurl: TAction
+      Caption = 'Copy as c&URL (bash)'
+      OnExecute = ActExplorerCopyCurlExecute
+    end
+    object ActExplorerCopyCurlWindows: TAction
+      Caption = 'Copy as cURL (Windows &cmd)'
+      OnExecute = ActExplorerCopyCurlExecute
+    end
+    object ActThemeSystem: TAction
+      Caption = 'Use &system setting'
+      GroupIndex = 1
+      OnExecute = ActViewThemeExecute
+    end
+    object ActThemeLight: TAction
+      Tag = 1
+      Caption = '&Light'
+      GroupIndex = 1
+      OnExecute = ActViewThemeExecute
+    end
+    object ActThemeDark: TAction
+      Tag = 2
+      Caption = '&Dark'
+      GroupIndex = 1
+      OnExecute = ActViewThemeExecute
+    end
+    object ActLogCopy: TAction
+      Caption = '&Copy'
+      OnExecute = ActLogCopyExecute
+    end
   end
   object MainMenu: TMainMenu
     Images = ImageList
     Left = 200
     Top = 100
     object MenuFile: TMenuItem
-      Caption = '&File'
+      Action = ActFileMenu
       object MenuFileNew: TMenuItem
         Action = ActFileNew
         Bitmap.Data = {
@@ -348,6 +430,18 @@ object MainForm: TMainForm
       object MenuFileSaveAs: TMenuItem
         Action = ActFileSaveAs
       end
+      object MenuFileGenerate: TMenuItem
+        Action = ActFileGenerate
+        object MenuFileGenerateCurl: TMenuItem
+          Action = ActFileGenerateCurl
+        end
+        object MenuFileGenerateCurlBatch: TMenuItem
+          Action = ActFileGenerateCurlBatch
+        end
+      end
+      object MenuFileExportPostman: TMenuItem
+        Action = ActFileExportPostman
+      end
       object MenuFileSep1: TMenuItem
         Caption = '-'
       end
@@ -362,7 +456,7 @@ object MainForm: TMainForm
       end
     end
     object MenuEdit: TMenuItem
-      Caption = '&Edit'
+      Action = ActEditMenu
       object MenuEditUndo: TMenuItem
         Action = ActEditUndo
       end
@@ -398,7 +492,7 @@ object MainForm: TMainForm
       end
     end
     object MenuRequest: TMenuItem
-      Caption = '&Request'
+      Action = ActRequestMenu
       object MenuRequestRun: TMenuItem
         Action = ActRequestRun
       end
@@ -416,6 +510,15 @@ object MainForm: TMainForm
       end
       object MenuRequestPrev: TMenuItem
         Action = ActRequestPrev
+      end
+      object MenuRequestSep2: TMenuItem
+        Caption = '-'
+      end
+      object MenuRequestCopyCurl: TMenuItem
+        Action = ActRequestCopyCurl
+      end
+      object MenuRequestCopyCurlWindows: TMenuItem
+        Action = ActRequestCopyCurlWindows
       end
     end
     object MenuResponse: TMenuItem
@@ -440,7 +543,7 @@ object MainForm: TMainForm
       end
     end
     object MenuView: TMenuItem
-      Caption = '&View'
+      Action = ActViewMenu
       object MenuViewExplorer: TMenuItem
         Action = ActViewExplorer
       end
@@ -450,6 +553,24 @@ object MainForm: TMainForm
       object MenuViewDebug: TMenuItem
         Action = ActViewDebug
       end
+      object MenuViewTheme: TMenuItem
+        Action = ActViewTheme
+        object MenuViewThemeSystem: TMenuItem
+          Action = ActThemeSystem
+          GroupIndex = 1
+          RadioItem = True
+        end
+        object MenuViewThemeLight: TMenuItem
+          Action = ActThemeLight
+          GroupIndex = 1
+          RadioItem = True
+        end
+        object MenuViewThemeDark: TMenuItem
+          Action = ActThemeDark
+          GroupIndex = 1
+          RadioItem = True
+        end
+      end
       object MenuViewSep1: TMenuItem
         Caption = '-'
       end
@@ -458,7 +579,7 @@ object MainForm: TMainForm
       end
     end
     object MenuTools: TMenuItem
-      Caption = '&Tools'
+      Action = ActToolsMenu
       object MenuToolsEnv: TMenuItem
         Action = ActToolsEnv
       end
@@ -473,7 +594,7 @@ object MainForm: TMainForm
       end
     end
     object MenuHelp: TMenuItem
-      Caption = '&Help'
+      Action = ActHelpMenu
       object MenuHelpDocs: TMenuItem
         Action = ActHelpDocs
       end
@@ -483,6 +604,24 @@ object MainForm: TMainForm
       object MenuHelpAbout: TMenuItem
         Action = ActHelpAbout
       end
+    end
+  end
+  object ExplorerPopup: TPopupMenu
+    OnPopup = ExplorerPopupPopup
+    Left = 600
+    Top = 100
+    object MenuExplorerCopyCurl: TMenuItem
+      Action = ActExplorerCopyCurl
+    end
+    object MenuExplorerCopyCurlWindows: TMenuItem
+      Action = ActExplorerCopyCurlWindows
+    end
+  end
+  object LogPopup: TPopupMenu
+    Left = 700
+    Top = 100
+    object MenuLogCopy: TMenuItem
+      Action = ActLogCopy
     end
   end
   object OpenDialog: TOpenDialog

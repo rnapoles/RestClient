@@ -8,7 +8,7 @@ uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
-  ExportContextIntf, CodeExportMenu, ExplorerContextMenu, RequestNavigator,
+  ExportContextIntf, CodeExporter, CodeGenerator, RequestNavigator,
   ResponseSnapshot, ResponseExporter,
   SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu;
 
@@ -55,7 +55,28 @@ type
     ActToolsPrefs: TAction;
     ActHelpDocs: TAction;
     ActHelpAbout: TAction;
+    ActFileMenu: TAction;
+    ActEditMenu: TAction;
+    ActRequestMenu: TAction;
+    ActViewMenu: TAction;
+    ActToolsMenu: TAction;
+    ActHelpMenu: TAction;
+    ActFileGenerate: TAction;
+    ActFileGenerateCurl: TAction;
+    ActFileGenerateCurlBatch: TAction;
+    ActFileExportPostman: TAction;
+    ActRequestCopyCurl: TAction;
+    ActRequestCopyCurlWindows: TAction;
+    ActExplorerCopyCurl: TAction;
+    ActExplorerCopyCurlWindows: TAction;
+    ActViewTheme: TAction;
+    ActThemeSystem: TAction;
+    ActThemeLight: TAction;
+    ActThemeDark: TAction;
+    ActLogCopy: TAction;
     ImageList: TImageList;
+    ExplorerPopup: TPopupMenu;
+    LogPopup: TPopupMenu;
     
     // Dialogs
     OpenDialog: TOpenDialog;
@@ -123,6 +144,21 @@ type
     MenuHelpSep1: TMenuItem;
     MenuHelpAbout: TMenuItem;
     
+    MenuFileGenerate: TMenuItem;
+    MenuFileGenerateCurl: TMenuItem;
+    MenuFileGenerateCurlBatch: TMenuItem;
+    MenuFileExportPostman: TMenuItem;
+    MenuRequestSep2: TMenuItem;
+    MenuRequestCopyCurl: TMenuItem;
+    MenuRequestCopyCurlWindows: TMenuItem;
+    MenuViewTheme: TMenuItem;
+    MenuViewThemeSystem: TMenuItem;
+    MenuViewThemeLight: TMenuItem;
+    MenuViewThemeDark: TMenuItem;
+    MenuExplorerCopyCurl: TMenuItem;
+    MenuExplorerCopyCurlWindows: TMenuItem;
+    MenuLogCopy: TMenuItem;
+    
     // Tab control
     TabControl: TPageControl;
     
@@ -171,6 +207,15 @@ type
     procedure ActHelpDocsExecute(Sender: TObject);
     procedure ActHelpAboutExecute(Sender: TObject);
     
+    procedure ActFileGenerateCurlExecute(Sender: TObject);
+    procedure ActFileGenerateCurlBatchExecute(Sender: TObject);
+    procedure ActFileExportPostmanExecute(Sender: TObject);
+    procedure ActRequestCopyCurlExecute(Sender: TObject);
+    procedure ActExplorerCopyCurlExecute(Sender: TObject);
+    procedure ActViewThemeExecute(Sender: TObject);
+    procedure ActLogCopyExecute(Sender: TObject);
+    procedure ExplorerPopupPopup(Sender: TObject);
+    
     procedure TabControlChange(Sender: TObject);
     
   private type
@@ -211,21 +256,18 @@ type
     FThemeButton: TFlatButton;
     FButtons: TFPList;
     FStatusFile, FStatusInfo, FStatusPos: TLabel;
-    FThemeItems: array[TThemeMode] of TMenuItem;
+    FThemeActions: array[TThemeMode] of TAction;
     FFadeTimer: TTimer;
     FFadeFrom, FFadeTo: TPalette;
     FFadeStep: Integer;
     FAppliedDark: Boolean;
-    FExportMenu: TCodeExportMenu;
-    FExplorerMenu: TExplorerContextMenu;
-    procedure BuildExportMenu;
+    FCodeExporter: TCodeExporter;
     function CurrentExportContext: IExportContext;
     procedure BuildChrome;
-    procedure BuildThemeMenu;
+    procedure BindThemeActions;
     procedure ApplyTheme;
     procedure SetThemeMode(AMode: TThemeMode);
     procedure ThemeButtonClick(Sender: TObject);
-    procedure ThemeItemClick(Sender: TObject);
     procedure FadeTick(Sender: TObject);
     procedure ActiveControlChanged(Sender: TObject; LastControl: TControl);
     procedure HandleKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -248,7 +290,9 @@ implementation
 {$R *.lfm}
 
 uses
-  Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt,
+  Math, WorkspaceExportContext, ExplorerExportContext, ClipboardTextSink,
+  DialogExportPrompt, CurlCommandBuilder, WindowsCurlCommandBuilder,
+  CurlGenerator, PostmanCollectionGenerator,
   FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore;
 
 { TMainForm }
@@ -289,8 +333,9 @@ begin
   ActRequestStop.ShortCut := KeyToShortCut(VK_F5, [ssShift]);
   
   BuildChrome;
-  BuildThemeMenu;
-  BuildExportMenu;
+  BindThemeActions;
+  FCodeExporter := TCodeExporter.Create(TClipboardTextSink.Create,
+    TDialogExportPrompt.Create);
   FResponseExporter := TResponseExporter.Create(Self, TClipboardTextSink.Create,
     TDialogFileNamePrompt.Create);
   SetupColors;
@@ -324,6 +369,7 @@ begin
       GetWorkspace(I).AbortExecution;
   Screen.RemoveHandlerActiveControlChanged(@ActiveControlChanged);
   FFadeTimer.Enabled := False;
+  FreeAndNil(FCodeExporter);
   FreeAndNil(FButtons);
   FreeAndNil(FDiscarded);
   FreeAndNil(FRecentFiles);
@@ -447,15 +493,6 @@ begin
   FFadeTimer.OnTimer := @FadeTick;
 end;
 
-procedure TMainForm.BuildExportMenu;
-begin
-  FExportMenu := TCodeExportMenu.Create(Self, @CurrentExportContext,
-    TClipboardTextSink.Create, TDialogExportPrompt.Create);
-  FExportMenu.Attach(MenuRequest, MenuFile, MenuFileSep1);
-  FExplorerMenu := TExplorerContextMenu.Create(Self, @GetCurrentWorkspace,
-    TClipboardTextSink.Create, TDialogExportPrompt.Create);
-end;
-
 function TMainForm.CurrentExportContext: IExportContext;
 begin
   if Assigned(CurrentWorkspace) then
@@ -464,26 +501,12 @@ begin
     Result := nil;
 end;
 
-procedure TMainForm.BuildThemeMenu;
-const
-  Captions: array[TThemeMode] of string = ('Use &system setting', '&Light', '&Dark');
-var
-  Root: TMenuItem;
-  Mode: TThemeMode;
+procedure TMainForm.BindThemeActions;
 begin
-  Root := TMenuItem.Create(Self);
-  Root.Caption := 'T&heme';
-  MenuView.Insert(MenuView.IndexOf(MenuViewSep1), Root);
-  for Mode := Low(TThemeMode) to High(TThemeMode) do
-  begin
-    FThemeItems[Mode] := TMenuItem.Create(Self);
-    FThemeItems[Mode].Caption := Captions[Mode];
-    FThemeItems[Mode].RadioItem := True;
-    FThemeItems[Mode].Checked := Mode = ThemeMode;
-    FThemeItems[Mode].Tag := Ord(Mode);
-    FThemeItems[Mode].OnClick := @ThemeItemClick;
-    Root.Add(FThemeItems[Mode]);
-  end;
+  FThemeActions[tmSystem] := ActThemeSystem;
+  FThemeActions[tmLight] := ActThemeLight;
+  FThemeActions[tmDark] := ActThemeDark;
+  FThemeActions[ThemeMode].Checked := True;
 end;
 
 procedure TMainForm.SetupColors;
@@ -528,7 +551,7 @@ end;
 procedure TMainForm.SetThemeMode(AMode: TThemeMode);
 begin
   ThemeMode := AMode;
-  FThemeItems[AMode].Checked := True;
+  FThemeActions[AMode].Checked := True;
   SaveThemeMode;
   FAppliedDark := IsDarkTheme;
   // short cross-fade from the colours on screen to the new ones
@@ -557,9 +580,9 @@ begin
     SetThemeMode(tmDark);
 end;
 
-procedure TMainForm.ThemeItemClick(Sender: TObject);
+procedure TMainForm.ActViewThemeExecute(Sender: TObject);
 begin
-  SetThemeMode(TThemeMode(TMenuItem(Sender).Tag));
+  SetThemeMode(TThemeMode(TAction(Sender).Tag));
 end;
 
 procedure TMainForm.HandleShow(Sender: TObject);
@@ -630,7 +653,8 @@ begin
   Workspace.OnModifiedChanged := @OnWorkspaceModified;
   Workspace.OnStatusChanged := @OnWorkspaceStatus;
   Workspace.OnError := @OnWorkspaceError;
-  Workspace.SetExplorerPopup(FExplorerMenu.Popup);
+  Workspace.SetExplorerPopup(ExplorerPopup);
+  Workspace.SetLogPopup(LogPopup);
   
   Workspace.ShowExplorer(FExplorerVisible);
   Workspace.ShowInspector(FInspectorVisible);
@@ -728,9 +752,13 @@ begin
   
   UpdateResponseActions;
   
-  if Assigned(FExportMenu) then
-    FExportMenu.UpdateState(HasRequests,
-      HasRequests and (Workspace.GetEndpointIndexAtCursor >= 0));
+  // Export actions
+  ActFileGenerate.Enabled := HasRequests;
+  ActFileGenerateCurl.Enabled := HasRequests;
+  ActFileGenerateCurlBatch.Enabled := HasRequests;
+  ActFileExportPostman.Enabled := HasRequests;
+  ActRequestCopyCurl.Enabled := HasRequests and (Workspace.GetEndpointIndexAtCursor >= 0);
+  ActRequestCopyCurlWindows.Enabled := ActRequestCopyCurl.Enabled;
   
   // tab captions and checked states are painted by our own controls
   if Assigned(FTabStrip) then
@@ -1209,6 +1237,57 @@ begin
   finally
     Command.Free;
   end;
+end;
+
+// Export Actions
+
+procedure TMainForm.ActFileGenerateCurlExecute(Sender: TObject);
+begin
+  FCodeExporter.Generate(CurrentExportContext, TCurlGenerator);
+end;
+
+procedure TMainForm.ActFileGenerateCurlBatchExecute(Sender: TObject);
+begin
+  FCodeExporter.Generate(CurrentExportContext, TCurlBatchGenerator);
+end;
+
+procedure TMainForm.ActFileExportPostmanExecute(Sender: TObject);
+begin
+  FCodeExporter.Generate(CurrentExportContext, TPostmanCollectionGenerator);
+end;
+
+procedure TMainForm.ActRequestCopyCurlExecute(Sender: TObject);
+begin
+  if Sender = ActRequestCopyCurlWindows then
+    FCodeExporter.CopyAsCurl(CurrentExportContext, TWindowsCurlCommandBuilder)
+  else
+    FCodeExporter.CopyAsCurl(CurrentExportContext, TCurlCommandBuilder);
+end;
+
+procedure TMainForm.ActExplorerCopyCurlExecute(Sender: TObject);
+var
+  Context: IExportContext;
+begin
+  if CurrentWorkspace = nil then
+    Exit;
+  Context := TExplorerExportContext.Create(CurrentWorkspace);
+  if Sender = ActExplorerCopyCurlWindows then
+    FCodeExporter.CopyAsCurl(Context, TWindowsCurlCommandBuilder)
+  else
+    FCodeExporter.CopyAsCurl(Context, TCurlCommandBuilder);
+end;
+
+procedure TMainForm.ExplorerPopupPopup(Sender: TObject);
+begin
+  ActExplorerCopyCurl.Enabled := (CurrentWorkspace <> nil) and
+    (CurrentWorkspace.ExplorerEndpointIndex >= 0);
+  ActExplorerCopyCurlWindows.Enabled := ActExplorerCopyCurl.Enabled;
+end;
+
+procedure TMainForm.ActLogCopyExecute(Sender: TObject);
+begin
+  if CurrentWorkspace <> nil then
+    CurrentWorkspace.CopyLog;
 end;
 
 // Request Actions

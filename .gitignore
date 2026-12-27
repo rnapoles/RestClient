@@ -63,3 +63,4 @@ backup/
 lib/
 
 sample.*
+/*.env

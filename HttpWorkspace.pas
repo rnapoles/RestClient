@@ -102,7 +102,6 @@ type
     procedure LogCustomDrawItem(Sender: TCustomListView; Item: TListItem;
       State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure LogKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-    procedure CopyLog(Sender: TObject);
     procedure TreeViewDrawText(Sender: TBaseVirtualTree; TargetCanvas: TCanvas;
       Node: PVirtualNode; Column: TColumnIndex; const CellText: String;
       const CellRect: TRect; var DefaultDraw: Boolean);
@@ -174,6 +173,9 @@ type
     { request selected in the Request Explorer, -1 when there is none }
     function ExplorerEndpointIndex: Integer;
     procedure SetExplorerPopup(AMenu: TPopupMenu);
+    procedure SetLogPopup(AMenu: TPopupMenu);
+    { copies the selected log lines }
+    procedure CopyLog;
     
     procedure ShowExplorer(AVisible: Boolean);
     procedure ShowInspector(AVisible: Boolean);
@@ -301,9 +303,6 @@ procedure THttpWorkspace.SetupBottomView;
     Col.Width := AWidth;
   end;
 
-var
-  Menu: TPopupMenu;
-  Item: TMenuItem;
 begin
   FBottomView := TPageControl.Create(Self);
   FBottomView.Parent := FMainPanel;
@@ -345,13 +344,6 @@ begin
   FDebugEditor.OnKeyDown := @LogKeyDown;
   FDebugEditor.Column[2].AutoSize := True; // long messages stay readable
   FLogHeader.Pane := FDebugEditor;
-
-  Menu := TPopupMenu.Create(Self);
-  Item := TMenuItem.Create(Menu);
-  Item.Caption := '&Copy';
-  Item.OnClick := @CopyLog;
-  Menu.Items.Add(Item);
-  FDebugEditor.PopupMenu := Menu;
 end;
 
 procedure THttpWorkspace.LogCustomDrawItem(Sender: TCustomListView; Item: TListItem;
@@ -366,7 +358,7 @@ begin
   DefaultDraw := True;
 end;
 
-procedure THttpWorkspace.CopyLog(Sender: TObject);
+procedure THttpWorkspace.CopyLog;
 var
   I: Integer;
   Text: string;
@@ -385,7 +377,7 @@ var
   I: Integer;
 begin
   if (ssModifier in Shift) and (Key = VK_C) then
-    CopyLog(Sender)
+    CopyLog
   else if (ssModifier in Shift) and (Key = VK_A) then
     for I := 0 to FDebugEditor.Items.Count - 1 do
       FDebugEditor.Items[I].Selected := True
@@ -766,6 +758,11 @@ end;
 procedure THttpWorkspace.SetExplorerPopup(AMenu: TPopupMenu);
 begin
   FTreeView.PopupMenu := AMenu;
+end;
+
+procedure THttpWorkspace.SetLogPopup(AMenu: TPopupMenu);
+begin
+  FDebugEditor.PopupMenu := AMenu;
 end;
 
 procedure THttpWorkspace.Log(const AMessage: string; ASeverity: THttpSeverity);
