@@ -31,6 +31,8 @@ type
     FProgress: TRunProgress;
     FProgressTimer: TTimer;
     FCompletedInRun: Integer;
+    FAdvanceFrom: Integer;        // request to move on from after the run, or -1
+    FLastRequestSucceeded: Boolean;
     
     // UI components
     FMainPanel: TPanel;
@@ -119,6 +121,7 @@ type
     procedure EditorChange(Sender: TObject);
     procedure EditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
     procedure StartRun(const AIndexes: array of Integer);
+    procedure AdvanceFrom(AIndex: Integer);
     procedure ProgressTick(Sender: TObject);
     procedure ShowRunWithoutResponse(const AReason: string);
     // IExecutionListener
@@ -153,7 +156,8 @@ type
     function Save: Boolean;
     
     procedure Parse;
-    procedure ExecuteCurrentRequest;
+    { AThenAdvance moves the cursor to the next request if this one succeeds }
+    procedure ExecuteCurrentRequest(AThenAdvance: Boolean = False);
     procedure ExecuteAllRequests;
     procedure StopExecution;
     { stops a run and waits for its thread; call before closing the document }
@@ -905,7 +909,7 @@ begin
   // Reached top of file with no endpoint or separator found
 end;
 
-procedure THttpWorkspace.ExecuteCurrentRequest;
+procedure THttpWorkspace.ExecuteCurrentRequest(AThenAdvance: Boolean);
 var
   IdxAtCursor: Integer;
 begin
@@ -934,6 +938,10 @@ begin
   FCurrentEndpointIndex := IdxAtCursor;
   AddDebugMessage(Format('Executing endpoint at cursor line %d (index %d)',
     [FEditor.CaretY, FCurrentEndpointIndex]), hsInfo);
+  if AThenAdvance then
+    FAdvanceFrom := IdxAtCursor
+  else
+    FAdvanceFrom := -1;
   StartRun([IdxAtCursor]);
 end;
 
@@ -950,6 +958,7 @@ begin
   for I := 0 to High(Indexes) do
     Indexes[I] := I;
   AddDebugMessage(Format('Executing all %d request(s)...', [Length(Indexes)]), hsInfo);
+  FAdvanceFrom := -1;
   StartRun(Indexes);
 end;
 
@@ -968,6 +977,7 @@ begin
   end;
   FIsExecuting := True;
   FCompletedInRun := 0;
+  FLastRequestSucceeded := False;
   FProgress.Start(Length(AIndexes));
   FProgressTimer.Enabled := True;
   NotifyStatusChanged;
@@ -1021,6 +1031,7 @@ end;
 procedure THttpWorkspace.RequestCompleted(AResult: TRequestResult);
 begin
   Inc(FCompletedInRun);
+  FLastRequestSucceeded := AResult.Succeeded;
   AddDebugMessage(Format('Request "%s" completed: %d %s', [AResult.Name,
     AResult.Response.StatusCode, AResult.Response.StatusText]), hsInfo);
   FParserWrapper.StoreResponse(AResult.Name, AResult.Response);
@@ -1052,6 +1063,26 @@ begin
   NotifyStatusChanged;
   if (AOutcome = roFailed) and Assigned(FOnError) then
     FOnError(Self, 'Execution failed: ' + AMessage);
+  if (AOutcome = roCompleted) and (FAdvanceFrom >= 0) then
+    AdvanceFrom(FAdvanceFrom);
+end;
+
+procedure THttpWorkspace.AdvanceFrom(AIndex: Integer);
+var
+  Next: Integer;
+begin
+  if not FLastRequestSucceeded then
+  begin
+    AddDebugMessage('Staying on this request: it did not succeed', hsWarning);
+    Exit;
+  end;
+  // the user moved elsewhere while waiting: do not pull the cursor away
+  if (FParserWrapper.HttpFile = nil) or (GetEndpointIndexAtCursor <> AIndex) then
+    Exit;
+  Next := TRequestNavigator.Adjacent(FParserWrapper.HttpFile, AIndex, ndNext,
+    FFilterBar.Query);
+  if Next >= 0 then
+    NavigateToLine(FParserWrapper.HttpFile.Endpoints[Next].Row);
 end;
 
 { an older response must not pass for the answer of a run that got none }
@@ -1486,7 +1517,8 @@ begin
     FEditor.CaretY := ALine;
     FEditor.CaretX := 1;
     FEditor.TopLine := Max(1, ALine - 5);
-    if not FTreeView.Focused then
+    // the editor of a background tab cannot take the focus
+    if not FTreeView.Focused and FEditor.CanFocus then
       FEditor.SetFocus;
   end;
 end;

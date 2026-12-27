@@ -14,10 +14,14 @@ type
     FName: string;
     FRequestText: string;
     FResponse: THttpResponse;
+    FAssertionsPassed: Boolean;
     function Describe(AEndpoint: TEndpoint): string;
   public
     { copies everything: the arguments may change once this returns }
-    constructor Create(const AName: string; AResponse: THttpResponse; AEndpoint: TEndpoint);
+    constructor Create(const AName: string; AResponse: THttpResponse;
+      AEndpoint: TEndpoint; AAssertionsPassed: Boolean);
+    { a 2xx or 3xx answer whose assertions all hold }
+    function Succeeded: Boolean;
     destructor Destroy; override;
     property Name: string read FName;
     property RequestText: string read FRequestText;
@@ -27,13 +31,20 @@ type
 implementation
 
 constructor TRequestResult.Create(const AName: string; AResponse: THttpResponse;
-  AEndpoint: TEndpoint);
+  AEndpoint: TEndpoint; AAssertionsPassed: Boolean);
 begin
   inherited Create;
   FName := AName;
+  FAssertionsPassed := AAssertionsPassed;
   FResponse := THttpResponse.Create;
   FResponse.Assign(AResponse);
   FRequestText := Describe(AEndpoint);
+end;
+
+function TRequestResult.Succeeded: Boolean;
+begin
+  Result := FAssertionsPassed and (FResponse.StatusCode >= 200)
+    and (FResponse.StatusCode < 400);
 end;
 
 destructor TRequestResult.Destroy;

@@ -1,7 +1,7 @@
 object MainForm: TMainForm
-  Left = 391
+  Left = 318
   Height = 648
-  Top = 206
+  Top = 208
   Width = 1085
   Caption = 'HTTP File Client'
   ClientHeight = 648
@@ -16,11 +16,11 @@ object MainForm: TMainForm
   OnCreate = FormCreate
   object TabControl: TPageControl
     Left = 0
-    Height = 648
-    Top = 0
+    Height = 579
+    Top = 40
     Width = 1085
     Align = alClient
-    TabOrder = 0
+    TabOrder = 1
     OnChange = TabControlChange
   end
   object ActionList: TActionList
@@ -111,6 +111,11 @@ object MainForm: TMainForm
       Caption = '&Run Request'
       Hint = 'Run Current Request'
       OnExecute = ActRequestRunExecute
+    end
+    object ActRequestRunAndNext: TAction
+      Caption = 'Run and &Next'
+      Hint = 'Run the current request and move to the next one if it succeeds'
+      OnExecute = ActRequestRunAndNextExecute
     end
     object ActRequestRunAll: TAction
       Caption = 'Run &All'
@@ -276,15 +281,15 @@ object MainForm: TMainForm
       OnExecute = ActViewThemeExecute
     end
     object ActThemeLight: TAction
-      Tag = 1
       Caption = '&Light'
       GroupIndex = 1
+      Tag = 1
       OnExecute = ActViewThemeExecute
     end
     object ActThemeDark: TAction
-      Tag = 2
       Caption = '&Dark'
       GroupIndex = 1
+      Tag = 2
       OnExecute = ActViewThemeExecute
     end
     object ActLogCopy: TAction
@@ -496,6 +501,9 @@ object MainForm: TMainForm
       object MenuRequestRun: TMenuItem
         Action = ActRequestRun
       end
+      object MenuRequestRunAndNext: TMenuItem
+        Action = ActRequestRunAndNext
+      end
       object MenuRequestRunAll: TMenuItem
         Action = ActRequestRunAll
       end
@@ -557,17 +565,14 @@ object MainForm: TMainForm
         Action = ActViewTheme
         object MenuViewThemeSystem: TMenuItem
           Action = ActThemeSystem
-          GroupIndex = 1
           RadioItem = True
         end
         object MenuViewThemeLight: TMenuItem
           Action = ActThemeLight
-          GroupIndex = 1
           RadioItem = True
         end
         object MenuViewThemeDark: TMenuItem
           Action = ActThemeDark
-          GroupIndex = 1
           RadioItem = True
         end
       end

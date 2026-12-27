@@ -37,6 +37,7 @@ type
     ActEditFormat: TAction;
     ActRequestRun: TAction;
     ActRequestRunAll: TAction;
+    ActRequestRunAndNext: TAction;
     ActRequestStop: TAction;
     ActRequestNext: TAction;
     ActRequestPrev: TAction;
@@ -112,6 +113,7 @@ type
     
     MenuRequest: TMenuItem;
     MenuRequestRun: TMenuItem;
+    MenuRequestRunAndNext: TMenuItem;
     MenuRequestRunAll: TMenuItem;
     MenuRequestStop: TMenuItem;
     MenuRequestSep1: TMenuItem;
@@ -185,6 +187,7 @@ type
     
     procedure ActRequestRunExecute(Sender: TObject);
     procedure ActRequestRunAllExecute(Sender: TObject);
+    procedure ActRequestRunAndNextExecute(Sender: TObject);
     procedure ActRequestStopExecute(Sender: TObject);
     procedure ActRequestNextExecute(Sender: TObject);
     procedure ActRequestPrevExecute(Sender: TObject);
@@ -331,6 +334,7 @@ begin
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
   ActRequestStop.ShortCut := KeyToShortCut(VK_F5, [ssShift]);
+  ActRequestRunAndNext.ShortCut := KeyToShortCut(VK_F6, []);
   
   BuildChrome;
   BindThemeActions;
@@ -611,7 +615,8 @@ procedure TMainForm.HandleKeyDown(Sender: TObject; var Key: Word; Shift: TShiftS
 var
   Count: Integer;
 begin
-  if (Key = VK_F6) and (CurrentWorkspace <> nil) then
+  // plain F6 belongs to "Run and Next"
+  if (Key = VK_F6) and (ssCtrl in Shift) and (CurrentWorkspace <> nil) then
     CurrentWorkspace.FocusNextPane(ssShift in Shift)
   else if (Key = VK_TAB) and (ssCtrl in Shift) and (TabControl.PageCount > 1) then
   begin
@@ -745,6 +750,8 @@ begin
   // correctly goes dark when the cursor is in the variable section or
   // between endpoints.
   ActRequestRun.Enabled := CanExecute and (Workspace.GetEndpointIndexAtCursor >= 0);
+  ActRequestRunAndNext.Enabled := CanExecute and
+    (Workspace.GetEndpointIndexAtCursor >= 0);
   ActRequestRunAll.Enabled := CanExecute;
   ActRequestStop.Enabled := HasFile and Workspace.CanStop;
   ActRequestNext.Enabled := HasRequests and Workspace.CanSelectAdjacentRequest(ndNext);
@@ -1306,6 +1313,22 @@ begin
   // ExecuteCurrentRequest will automatically use the current cursor position
   // in FEditor to determine which endpoint to run.
   Workspace.ExecuteCurrentRequest;
+end;
+
+procedure TMainForm.ActRequestRunAndNextExecute(Sender: TObject);
+var
+  Workspace: THttpWorkspace;
+begin
+  Workspace := CurrentWorkspace;
+  if not Assigned(Workspace) then
+    Exit;
+
+  // Re-parse before execution to ensure we have the latest source.
+  Workspace.Parse;
+
+  // ExecuteCurrentRequest(True) will automatically use the current cursor position
+  // in FEditor to determine which endpoint to run.
+  Workspace.ExecuteCurrentRequest(True);
 end;
 
 procedure TMainForm.ActRequestRunAllExecute(Sender: TObject);
