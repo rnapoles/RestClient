@@ -7,25 +7,30 @@ interface
 uses
   Classes, SysUtils, Controls, ExtCtrls, ComCtrls, laz.VirtualTrees, SynEdit,
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
-  Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
+  Menus, Dialogs, HttpFileParser, HttpFileAST,
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
   UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
   EditorSearch, SearchReplacePanel, RequestFilter, RequestNavigator,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
-  DiagnosticsController, HttpDiagnosticsAnalyzer, ResponseSnapshot;
+  DiagnosticsController, HttpDiagnosticsAnalyzer, ResponseSnapshot,
+  ExecutionListenerIntf, RequestResult, RequestRunThread, RunProgress;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
   TWorkspaceErrorEvent = procedure(ASender: TObject; const AMessage: string) of object;
 
   { THttpWorkspace - encapsulates one .http file with its editor, parser, executor, and UI }
-  THttpWorkspace = class(TComponent)
+  THttpWorkspace = class(TComponent, IExecutionListener)
   private
     FFilePath: string;
     FModified: Boolean;
     FParserWrapper: THttpParserWrapper;
     FCurrentEndpointIndex: Integer;
     FIsExecuting: Boolean;
+    FRun: TRequestRunThread;
+    FProgress: TRunProgress;
+    FProgressTimer: TTimer;
+    FCompletedInRun: Integer;
     
     // UI components
     FMainPanel: TPanel;
@@ -114,15 +119,19 @@ type
       
     procedure EditorChange(Sender: TObject);
     procedure EditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
-    procedure OnRequestExecuted(ASender: TObject; const ARequestName: string;
-      AResponse: THttpResponse);
+    procedure StartRun(const AIndexes: array of Integer);
+    procedure ProgressTick(Sender: TObject);
+    procedure ShowRunWithoutResponse(const AReason: string);
+    // IExecutionListener
+    procedure RequestStarted(APosition, ATotal: Integer; const ATitle: string);
+    procedure RequestCompleted(AResult: TRequestResult);
+    procedure RunFinished(AOutcome: TRunOutcome; const AMessage: string);
     
     procedure SetFilePath(const AValue: string);
     procedure SetModified(AValue: Boolean);
     
     procedure RebuildTree;
     procedure NavigateToLine(ALine: Integer);
-    procedure UpdateInspector;
     procedure ShowResponse(const AResponse: TResponseSnapshot);
     procedure ClearResponse;
     procedure NotifyStatusChanged;
@@ -148,6 +157,11 @@ type
     procedure ExecuteCurrentRequest;
     procedure ExecuteAllRequests;
     procedure StopExecution;
+    { stops a run and waits for its thread; call before closing the document }
+    procedure AbortExecution;
+    { what the running requests are doing; only meaningful while IsExecuting }
+    function ExecutionStatus: string;
+    function CanStop: Boolean;
     procedure ShowSearch(AWithReplace: Boolean);
     { hides the panel when the focus is in the source pane; False if there was nothing to do }
     function CloseSearch: Boolean;
@@ -210,12 +224,17 @@ begin
   FIsExecuting := False;
   
   FParserWrapper := THttpParserWrapper.Create;
+  FProgressTimer := TTimer.Create(Self);
+  FProgressTimer.Enabled := False;
+  FProgressTimer.Interval := 500;
+  FProgressTimer.OnTimer := @ProgressTick;
   
   InitializeUI;
 end;
 
 destructor THttpWorkspace.Destroy;
 begin
+  AbortExecution;
   FParserWrapper.Free;
   FResponseViewer.Free;
   inherited Destroy;
@@ -781,9 +800,6 @@ begin
     // Parse (this automatically preserves stored responses)
     FParserWrapper.Parse;
 
-    // Set executor callback
-    FParserWrapper.SetExecutorCallback(@OnRequestExecuted);
-
     // Report results
     if FParserWrapper.Errors.ErrorCount > 0 then
       AddDebugMessage(Format('Parse completed with %d error(s), %d warning(s)',
@@ -894,12 +910,14 @@ end;
 
 procedure THttpWorkspace.ExecuteCurrentRequest;
 var
-  Endpoint: TEndpoint;
   IdxAtCursor: Integer;
-  HttpFile: THttpFile;
 begin
-  HttpFile := FParserWrapper.HttpFile;
-  if not Assigned(HttpFile) then
+  if FIsExecuting then
+  begin
+    AddDebugMessage('A request is already running', hsWarning);
+    Exit;
+  end;
+  if not Assigned(FParserWrapper.HttpFile) then
   begin
     AddDebugMessage('Parser not initialized', hsError);
     Exit;
@@ -919,79 +937,134 @@ begin
   FCurrentEndpointIndex := IdxAtCursor;
   AddDebugMessage(Format('Executing endpoint at cursor line %d (index %d)',
     [FEditor.CaretY, FCurrentEndpointIndex]), hsInfo);
-
-  FIsExecuting := True;
-  try
-    Endpoint := HttpFile.Endpoints[FCurrentEndpointIndex];
-    AddDebugMessage(Format('Executing request: %s %s', [Endpoint.Verb, Endpoint.Url]), hsInfo);
-
-    FParserWrapper.ExecuteAt(FCurrentEndpointIndex);
-
-  except
-    on E: Exception do
-    begin
-      AddDebugMessage('Execution failed: ' + E.Message, hsError);
-      FIsExecuting := False;
-      UpdateInspector;
-      if Assigned(FOnError) then
-        FOnError(Self, 'Execution failed: ' + E.Message);
-    end;
-  end;
-end;
-
-procedure THttpWorkspace.OnRequestExecuted(ASender: TObject;
-  const ARequestName: string; AResponse: THttpResponse);
-begin
-  FIsExecuting := False;
-  
-  if Assigned(AResponse) then
-  begin
-
-    AddDebugMessage(Format('Request "%s" completed: %d %s',
-      [ARequestName, AResponse.StatusCode, AResponse.StatusText]), hsInfo);
-    UpdateInspector;
-  end
-  else
-    AddDebugMessage(Format('Request "%s" completed with no response', [ARequestName]), hsWarning);
-
-  if Assigned(FOnStatusChanged) then
-    FOnStatusChanged(Self);
+  StartRun([IdxAtCursor]);
 end;
 
 procedure THttpWorkspace.ExecuteAllRequests;
 var
-  HttpFile: THttpFile;
+  Indexes: array of Integer;
+  I: Integer;
 begin
-  HttpFile := FParserWrapper.HttpFile;
-  if not Assigned(HttpFile) then
+  if FIsExecuting or not Assigned(FParserWrapper.HttpFile) then
     Exit;
-    
-  FIsExecuting := True;
-  AddDebugMessage(Format('Executing all %d request(s)...', [Length(HttpFile.Endpoints)]), hsInfo);
-  
+  SetLength(Indexes, Length(FParserWrapper.HttpFile.Endpoints));
+  if Length(Indexes) = 0 then
+    Exit;
+  for I := 0 to High(Indexes) do
+    Indexes[I] := I;
+  AddDebugMessage(Format('Executing all %d request(s)...', [Length(Indexes)]), hsInfo);
+  StartRun(Indexes);
+end;
+
+procedure THttpWorkspace.StartRun(const AIndexes: array of Integer);
+begin
   try
-    FParserWrapper.ExecuteAll;
-    FIsExecuting := False;
-    AddDebugMessage('All requests completed', hsInfo);
+    FreeAndNil(FRun); // the previous, finished run
+    FRun := TRequestRunThread.Create(FParserWrapper.Source, FParserWrapper.BaseDirectory,
+      FParserWrapper.Responses, AIndexes, FParserWrapper.PromptProvider, Self);
   except
     on E: Exception do
     begin
-      AddDebugMessage('Execution failed: ' + E.Message, hsError);
-      FIsExecuting := False;
-      if Assigned(FOnError) then
-        FOnError(Self, 'Execution failed: ' + E.Message);
+      RunFinished(roFailed, E.Message);
+      Exit;
     end;
   end;
-  
-  if Assigned(FOnStatusChanged) then
-    FOnStatusChanged(Self);
+  FIsExecuting := True;
+  FCompletedInRun := 0;
+  FProgress.Start(Length(AIndexes));
+  FProgressTimer.Enabled := True;
+  NotifyStatusChanged;
+  FRun.Start;
 end;
 
 procedure THttpWorkspace.StopExecution;
 begin
-  // libcurl doesn't support cancellation easily
-  // This would need to be implemented with threading
+  if not CanStop then
+    Exit;
+  FProgress.Stopping := True;
+  FRun.Terminate;
+  AddDebugMessage('Stopping...', hsInfo);
+  NotifyStatusChanged;
+end;
+
+procedure THttpWorkspace.AbortExecution;
+begin
+  FProgressTimer.Enabled := False;
+  if FRun <> nil then
+  begin
+    FRun.Detach;
+    FRun.WaitFor;
+    FreeAndNil(FRun);
+  end;
   FIsExecuting := False;
+end;
+
+function THttpWorkspace.CanStop: Boolean;
+begin
+  Result := FIsExecuting and not FProgress.Stopping;
+end;
+
+function THttpWorkspace.ExecutionStatus: string;
+begin
+  Result := FProgress.Describe;
+end;
+
+procedure THttpWorkspace.ProgressTick(Sender: TObject);
+begin
+  NotifyStatusChanged;
+end;
+
+procedure THttpWorkspace.RequestStarted(APosition, ATotal: Integer; const ATitle: string);
+begin
+  FProgress.Position := APosition;
+  AddDebugMessage('Executing request: ' + ATitle, hsInfo);
+  NotifyStatusChanged;
+end;
+
+procedure THttpWorkspace.RequestCompleted(AResult: TRequestResult);
+begin
+  Inc(FCompletedInRun);
+  AddDebugMessage(Format('Request "%s" completed: %d %s', [AResult.Name,
+    AResult.Response.StatusCode, AResult.Response.StatusText]), hsInfo);
+  FParserWrapper.StoreResponse(AResult.Name, AResult.Response);
+  FRequestEditor.Lines.Text := AResult.RequestText;
+  ShowResponse(ReceivedResponse(AResult.Response));
+end;
+
+procedure THttpWorkspace.RunFinished(AOutcome: TRunOutcome; const AMessage: string);
+begin
+  FIsExecuting := False;
+  FProgressTimer.Enabled := False;
+  case AOutcome of
+    roCompleted:
+      if FProgress.Total > 1 then
+        AddDebugMessage('All requests completed', hsInfo);
+    roStopped:
+      begin
+        AddDebugMessage('Execution stopped', hsWarning);
+        ShowRunWithoutResponse('(Request stopped)');
+      end;
+    roCancelled:
+      AddDebugMessage(AMessage, hsWarning);
+    roFailed:
+      begin
+        AddDebugMessage('Execution failed: ' + AMessage, hsError);
+        ShowRunWithoutResponse('(Request failed: ' + AMessage + ')');
+      end;
+  end;
+  NotifyStatusChanged;
+  if (AOutcome = roFailed) and Assigned(FOnError) then
+    FOnError(Self, 'Execution failed: ' + AMessage);
+end;
+
+{ an older response must not pass for the answer of a run that got none }
+procedure THttpWorkspace.ShowRunWithoutResponse(const AReason: string);
+begin
+  if FCompletedInRun > 0 then
+    Exit;
+  ClearResponse;
+  FRequestEditor.Lines.Clear;
+  FResponseViewer.ShowMessageText(AReason);
 end;
 
 procedure THttpWorkspace.RebuildTree;
@@ -1059,7 +1132,7 @@ var
 begin
   Result := -1;
   HttpFile := FParserWrapper.HttpFile;
-  if FIsExecuting or (HttpFile = nil) then Exit;
+  if HttpFile = nil then Exit;
   Result := TRequestNavigator.Adjacent(HttpFile, GetEndpointIndexAtCursor,
     ADirection, FFilterBar.Query);
 end;
@@ -1241,14 +1314,6 @@ begin
         CellText := '@' + Data^.Variable.Name + ' = ' + Data^.Variable.Value;
     2: // Endpoint
       begin
-        // CRITICAL: Don't access parser during execution
-        // The executor calls Parser.Parse() which invalidates all endpoints
-        if FIsExecuting then
-        begin
-          CellText := '<Executing...>';
-          Exit;
-        end;
-        
         // Safety check: verify parser and endpoint array are valid
         HttpFile := FParserWrapper.HttpFile;
         if not Assigned(HttpFile) then
@@ -1328,7 +1393,7 @@ begin
     FCurrentEndpointIndex := Data^.Index;
     
     // Get endpoint from parser using index, not from cached pointer
-    if not FIsExecuting and Assigned(HttpFile) and
+    if Assigned(HttpFile) and
        (Data^.Index >= 0) and (Data^.Index < Length(HttpFile.Endpoints)) then
     begin
       Endpoint := HttpFile.Endpoints[Data^.Index];
@@ -1378,7 +1443,7 @@ begin
   else if Data^.NodeType = 3 then // Error
   begin
     Errors := FParserWrapper.Errors;
-    if not FIsExecuting and Assigned(Errors) and
+    if Assigned(Errors) and
        (Data^.Index >= 0) and (Data^.Index < Errors.Count) then
     begin
       NavigateToLine(Errors[Data^.Index].Row);
@@ -1477,42 +1542,6 @@ procedure THttpWorkspace.NotifyStatusChanged;
 begin
   if Assigned(FOnStatusChanged) then
     FOnStatusChanged(Self);
-end;
-
-procedure THttpWorkspace.UpdateInspector;
-var
-  Response: THttpResponse;
-  I: Integer;
-  Endpoint: TEndpoint;
-  HttpFile: THttpFile;
-begin
-  Response := FParserWrapper.LastResponse;
-  
-  if not Assigned(Response) then
-  begin
-    ClearResponse;
-    FRequestEditor.Lines.Clear;
-    Exit;
-  end;
-  
-  ShowResponse(ReceivedResponse(Response));
-  
-  // Update request (if we have access to it)
-  HttpFile := FParserWrapper.HttpFile;
-  if Assigned(HttpFile) and (FCurrentEndpointIndex >= 0) and 
-     (FCurrentEndpointIndex < Length(HttpFile.Endpoints)) then
-  begin
-    Endpoint := HttpFile.Endpoints[FCurrentEndpointIndex];
-    FRequestEditor.Lines.Clear;
-    FRequestEditor.Lines.Add(Format('%s %s %s', [Endpoint.Verb, Endpoint.Url, Endpoint.HttpRevision]));
-    for I := 0 to High(Endpoint.RequestHeaders) do
-      FRequestEditor.Lines.Add(Format('%s: %s', [Endpoint.RequestHeaders[I].Name, Endpoint.RequestHeaders[I].Value]));
-    if Endpoint.RequestBody <> '' then
-    begin
-      FRequestEditor.Lines.Add('');
-      FRequestEditor.Lines.Add(Endpoint.RequestBody);
-    end;
-  end;
 end;
 
 procedure THttpWorkspace.AddDebugMessage(const AMessage: string; ASeverity: THttpSeverity);

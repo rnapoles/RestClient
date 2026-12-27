@@ -200,6 +200,7 @@ type
     function GetWorkspace(AIndex: Integer): THttpWorkspace;
     procedure UpdateActions;
     procedure UpdateStatusBar;
+    procedure UpdateTabCaption(AWorkspace: THttpWorkspace);
     procedure OnWorkspaceModified(ASender: TObject);
     procedure OnWorkspaceStatus(ASender: TObject);
     procedure OnWorkspaceError(ASender: TObject; const AMessage: string);
@@ -285,6 +286,7 @@ begin
   ActEditFormat.ShortCut := KeyToShortCut(VK_F, [ssCtrl, ssShift]);
   ActRequestRun.ShortCut := VK_F5;
   ActRequestRunAll.ShortCut := KeyToShortCut(VK_F5, [ssCtrl]);
+  ActRequestStop.ShortCut := KeyToShortCut(VK_F5, [ssShift]);
   
   BuildChrome;
   BuildThemeMenu;
@@ -314,7 +316,12 @@ begin
 end;
 
 procedure TMainForm.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+var
+  I: Integer;
 begin
+  for I := 0 to TabControl.PageCount - 1 do
+    if GetWorkspace(I) <> nil then
+      GetWorkspace(I).AbortExecution;
   Screen.RemoveHandlerActiveControlChanged(@ActiveControlChanged);
   FFadeTimer.Enabled := False;
   FreeAndNil(FButtons);
@@ -681,7 +688,7 @@ procedure TMainForm.UpdateActions;
 var
   Workspace: THttpWorkspace;
   HasFile: Boolean;
-  CanExecute: Boolean;
+  HasRequests, CanExecute: Boolean;
   HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
@@ -689,9 +696,9 @@ begin
   HttpFile := nil;
   if HasFile then
     HttpFile := Workspace.ParserWrapper.GetHttpFile;
-  CanExecute := HasFile and Assigned(HttpFile) and
-    (Length(HttpFile.Endpoints) > 0) and
-    not Workspace.IsExecuting;
+  HasRequests := HasFile and Assigned(HttpFile) and
+    (Length(HttpFile.Endpoints) > 0);
+  CanExecute := HasRequests and not Workspace.IsExecuting;
   
   // File actions
   ActFileSave.Enabled := HasFile and Workspace.Modified;
@@ -715,14 +722,15 @@ begin
   // between endpoints.
   ActRequestRun.Enabled := CanExecute and (Workspace.GetEndpointIndexAtCursor >= 0);
   ActRequestRunAll.Enabled := CanExecute;
-  ActRequestStop.Enabled := HasFile and Workspace.IsExecuting;
-  ActRequestNext.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndNext);
-  ActRequestPrev.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndPrevious);
+  ActRequestStop.Enabled := HasFile and Workspace.CanStop;
+  ActRequestNext.Enabled := HasRequests and Workspace.CanSelectAdjacentRequest(ndNext);
+  ActRequestPrev.Enabled := HasRequests and Workspace.CanSelectAdjacentRequest(ndPrevious);
   
   UpdateResponseActions;
   
   if Assigned(FExportMenu) then
-    FExportMenu.UpdateState(CanExecute, ActRequestRun.Enabled);
+    FExportMenu.UpdateState(HasRequests,
+      HasRequests and (Workspace.GetEndpointIndexAtCursor >= 0));
   
   // tab captions and checked states are painted by our own controls
   if Assigned(FTabStrip) then
@@ -734,7 +742,7 @@ var
   Response: TResponseSnapshot;
 begin
   Response := Default(TResponseSnapshot);
-  if Assigned(CurrentWorkspace) and not CurrentWorkspace.IsExecuting then
+  if Assigned(CurrentWorkspace) then
     Response := CurrentWorkspace.ShownResponse;
   
   ActResponseSave.Enabled := not Response.IsEmpty;
@@ -766,7 +774,7 @@ begin
     
     // Status
     if Workspace.IsExecuting then
-      StatusText := 'Executing...'
+      StatusText := Workspace.ExecutionStatus
     else
     begin
       HttpFile := Workspace.ParserWrapper.GetHttpFile;
@@ -795,48 +803,55 @@ begin
   end;
 end;
 
-procedure TMainForm.OnWorkspaceModified(ASender: TObject);
+procedure TMainForm.UpdateTabCaption(AWorkspace: THttpWorkspace);
 var
-  Workspace: THttpWorkspace;
-  TabSheet: TTabSheet;
   I: Integer;
+  Title: string;
+begin
+  if AWorkspace.FilePath <> '' then
+    Title := ExtractFileName(AWorkspace.FilePath)
+  else
+    Title := 'New File';
+  if AWorkspace.Modified then
+    Title := Title + ' *';
+  if AWorkspace.IsExecuting then
+    Title := Title + ' (running)';
+  for I := 0 to TabControl.PageCount - 1 do
+    if GetWorkspace(I) = AWorkspace then
+    begin
+      // assigned only on change: the timer of a run calls this repeatedly
+      if TabControl.Pages[I].Caption <> Title then
+        TabControl.Pages[I].Caption := Title;
+      Break;
+    end;
+end;
+
+procedure TMainForm.OnWorkspaceModified(ASender: TObject);
 begin
   if ASender is THttpWorkspace then
-  begin
-    Workspace := THttpWorkspace(ASender);
-    
-    // Find and update tab caption
-    for I := 0 to TabControl.PageCount - 1 do
-    begin
-      TabSheet := TabControl.Pages[I];
-      if GetWorkspace(I) = Workspace then
-      begin
-        if Workspace.FilePath <> '' then
-          TabSheet.Caption := ExtractFileName(Workspace.FilePath)
-        else
-          TabSheet.Caption := 'New File';
-          
-        if Workspace.Modified then
-          TabSheet.Caption := TabSheet.Caption + ' *';
-          
-        Break;
-      end;
-    end;
-  end;
-  
+    UpdateTabCaption(THttpWorkspace(ASender));
   UpdateActions;
   UpdateStatusBar;
 end;
 
 procedure TMainForm.OnWorkspaceStatus(ASender: TObject);
 begin
+  if ASender is THttpWorkspace then
+    UpdateTabCaption(THttpWorkspace(ASender));
   UpdateActions;
   UpdateStatusBar;
 end;
 
 procedure TMainForm.OnWorkspaceError(ASender: TObject; const AMessage: string);
+var
+  Msg: string;
 begin
-  MessageDlg('Error', AMessage, mtError, [mbOK], 0);
+  Msg := AMessage;
+  // a run can fail while another document is in front
+  if (ASender <> CurrentWorkspace) and (ASender is THttpWorkspace) and
+     (THttpWorkspace(ASender).FilePath <> '') then
+    Msg := ExtractFileName(THttpWorkspace(ASender).FilePath) + ': ' + Msg;
+  MessageDlg('Error', Msg, mtError, [mbOK], 0);
 end;
 
 function TMainForm.PromptSaveChanges(AWorkspace: THttpWorkspace): Boolean;
@@ -883,6 +898,8 @@ begin
   if (AIndex >= 0) and (AIndex < TabControl.PageCount) then
   begin
     TabSheet := TabControl.Pages[AIndex];
+    if GetWorkspace(AIndex) <> nil then
+      GetWorkspace(AIndex).AbortExecution; // while its controls still exist
     TabSheet.Free;
     
     if TabControl.PageCount = 0 then
@@ -944,7 +961,8 @@ begin
   // an untouched new tab is reused
   Workspace := CurrentWorkspace;
   if not (Assigned(Workspace) and (Workspace.FilePath = '') and
-     not Workspace.Modified and (Workspace.Editor.Lines.Count <= 3)) then
+     not Workspace.Modified and not Workspace.IsExecuting and
+     (Workspace.Editor.Lines.Count <= 3)) then
   begin
     CreateNewWorkspace;
     Workspace := CurrentWorkspace;

@@ -1,8 +1,6 @@
-(* HttpParserWrapper - wraps THttpFileParser to support incremental parsing.
-
-  This class avoids the cost of destroying and recreating the parser, executor,
-  and response store on every parse. Instead, it reuses the same parser instance
-  and only replaces its input text, preserving stored responses across parses.
+(* HttpParserWrapper - the UI's view of one document: the parsed file, its stored
+  responses and the source of answers for "# @prompt". Requests are executed
+  elsewhere (execution/RequestRunThread) on a snapshot of this data.
 
   Benefits:
   - Responses from previous requests remain available after re-parsing
@@ -15,7 +13,7 @@
     Wrapper.SetInput(Editor.Lines.Text);
     Wrapper.SetBaseDirectory(ExtractFilePath(FilePath));
     Wrapper.Parse;
-    // Access Wrapper.Parser, Wrapper.Executor as needed
+    // Access Wrapper.HttpFile, Wrapper.Errors as needed
     
     // "# @prompt" variables: preset answers are used first, anything else is
     // asked in an input dialog.
@@ -34,15 +32,14 @@ interface
 
 uses
   SysUtils, Classes,
-  HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
+  HttpFileParser, HttpFileAST,
   HttpFileResponses, HttpFilePrompts, DialogPromptProvider;
 
 type
-  { THttpParserWrapper - manages parser and executor lifecycle }
+  { THttpParserWrapper - manages the parser lifecycle }
   THttpParserWrapper = class
   private
     FParser: THttpFileParser;
-    FExecutor: TCurlRequestExecutor;
     FInput: string;
     FBaseDirectory: string;
     FInitialized: Boolean;
@@ -50,7 +47,6 @@ type
     FPromptProvider: IPromptProvider; // keeps FPromptMap alive
     
     procedure EnsureInitialized;
-    procedure RecreateExecutor;
     
   public
     constructor Create;
@@ -69,22 +65,21 @@ type
       request or "request.name" for one request. Kept across re-parses. }
     procedure AddPromptAnswer(const AName, AValue: string);
     
-    { Execution methods }
-    procedure ExecuteAt(AIndex: Integer);
-    procedure ExecuteAll;
-    procedure SetExecutorCallback(ACallback: TRequestExecutedEvent);
+    { keeps a received response so that later requests can refer to it }
+    procedure StoreResponse(const AName: string; AResponse: THttpResponse);
     
     { Data accessors }
     function GetHttpFile: THttpFile;
     function GetErrors: THttpParseErrorList;
     function GetResponses: THttpResponseStore;
-    function GetLastResponse: THttpResponse;
     
     { Properties }
     property HttpFile: THttpFile read GetHttpFile;
     property Errors: THttpParseErrorList read GetErrors;
     property Responses: THttpResponseStore read GetResponses;
-    property LastResponse: THttpResponse read GetLastResponse;
+    property Source: string read FInput;
+    property BaseDirectory: string read FBaseDirectory;
+    property PromptProvider: IPromptProvider read FPromptProvider;
   end;
 
 implementation
@@ -95,7 +90,6 @@ constructor THttpParserWrapper.Create;
 begin
   inherited Create;
   FParser := nil;
-  FExecutor := nil;
   FInput := '';
   FBaseDirectory := '';
   FInitialized := False;
@@ -107,7 +101,6 @@ end;
 
 destructor THttpParserWrapper.Destroy;
 begin
-  FExecutor.Free;
   FParser.Free;
   inherited Destroy;
 end;
@@ -175,27 +168,12 @@ begin
     // Parse the new input
     FParser.Parse;
     
-    // Recreate executor with the new parser
-    RecreateExecutor;
-    
   except
     on E: Exception do
     begin
       FreeAndNil(SavedResponses);
       raise;
     end;
-  end;
-end;
-
-procedure THttpParserWrapper.RecreateExecutor;
-begin
-  // Free old executor and create new one bound to current parser
-  FreeAndNil(FExecutor);
-  
-  if Assigned(FParser) then
-  begin
-    FExecutor := TCurlRequestExecutor.Create(FParser);
-    FExecutor.PromptProvider := FPromptProvider;
   end;
 end;
 
@@ -222,34 +200,13 @@ begin
   Result := FParser.Responses;
 end;
 
-function THttpParserWrapper.GetLastResponse: THttpResponse;
+procedure THttpParserWrapper.StoreResponse(const AName: string; AResponse: THttpResponse);
 begin
   EnsureInitialized;
-  if Assigned(FExecutor) then
-    Result := FExecutor.LastResponse
-  else
-    Result := nil;
-end;
-
-procedure THttpParserWrapper.ExecuteAt(AIndex: Integer);
-begin
-  EnsureInitialized;
-  if Assigned(FExecutor) then
-    FExecutor.ExecuteAt(AIndex);
-end;
-
-procedure THttpParserWrapper.ExecuteAll;
-begin
-  EnsureInitialized;
-  if Assigned(FExecutor) then
-    FExecutor.ExecuteAll;
-end;
-
-procedure THttpParserWrapper.SetExecutorCallback(ACallback: TRequestExecutedEvent);
-begin
-  EnsureInitialized;
-  if Assigned(FExecutor) then
-    FExecutor.OnExecuted := ACallback;
+  if AName = '' then
+    Exit; // nothing can refer to an unnamed request
+  FParser.Responses.Put(AName).Assign(AResponse);
+  FParser.Parse;
 end;
 
 end.

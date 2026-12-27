@@ -57,7 +57,7 @@ var
   Workspace: THttpWorkspace;
 begin
   Workspace := FWorkspace();
-  FExportMenu.UpdateState(False, (Workspace <> nil) and not Workspace.IsExecuting and
+  FExportMenu.UpdateState(False, (Workspace <> nil) and
     (Workspace.ExplorerEndpointIndex >= 0));
 end;
 
