@@ -10,7 +10,7 @@ uses
   Menus, Dialogs, HttpFileParser, HttpFileAST, HttpFileExecutor, CurlRequestExecutor,
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
   UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
-  EditorSearch, SearchReplacePanel, RequestFilter,
+  EditorSearch, SearchReplacePanel, RequestFilter, RequestNavigator,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
   DiagnosticsController, HttpDiagnosticsAnalyzer;
 
@@ -82,6 +82,9 @@ type
     procedure InitializeUI;
     procedure ApplyRequestFilter(const AQuery: string);
     procedure SelectFirstMatch(const AQuery: string; ABackwards: Boolean);
+    function AdjacentRequestIndex(ADirection: TNavigationDirection): Integer;
+    function FindRequestNode(AIndex: Integer): PVirtualNode;
+    procedure SelectRequestNode(ANode: PVirtualNode);
     procedure SetupColors;
     procedure SetupTreeView;
     procedure SetupEditor;
@@ -142,6 +145,9 @@ type
     function CloseSearch: Boolean;
     procedure FindAgain(ABackwards: Boolean);
     function GetEndpointIndexAtCursor: Integer; // -1 if cursor is not inside any endpoint
+    { previous / next request relative to the cursor, skipping filtered ones }
+    function CanSelectAdjacentRequest(ADirection: TNavigationDirection): Boolean;
+    procedure SelectAdjacentRequest(ADirection: TNavigationDirection);
     procedure Log(const AMessage: string; ASeverity: THttpSeverity);
     { request selected in the Request Explorer, -1 when there is none }
     function ExplorerEndpointIndex: Integer;
@@ -1003,6 +1009,9 @@ begin
         TRequestFilter.Matches(HttpFile.Endpoints[Node^.Index], AQuery);
     Node := FTreeView.GetNextSibling(Node);
   end;
+  // the filter changes which requests Next / Previous can reach
+  if Assigned(FOnStatusChanged) then
+    FOnStatusChanged(Self);
 end;
 
 procedure THttpWorkspace.SelectFirstMatch(const AQuery: string; ABackwards: Boolean);
@@ -1019,9 +1028,53 @@ begin
     Exit;
   end;
   FTreeView.SetFocus;
-  FTreeView.ClearSelection;
-  FTreeView.FocusedNode := Node;
-  FTreeView.Selected[Node] := True;
+  SelectRequestNode(Node);
+end;
+
+function THttpWorkspace.AdjacentRequestIndex(ADirection: TNavigationDirection): Integer;
+var
+  HttpFile: THttpFile;
+begin
+  Result := -1;
+  HttpFile := FParserWrapper.HttpFile;
+  if FIsExecuting or (HttpFile = nil) then Exit;
+  Result := TRequestNavigator.Adjacent(HttpFile, GetEndpointIndexAtCursor,
+    ADirection, FFilterBar.Query);
+end;
+
+function THttpWorkspace.CanSelectAdjacentRequest(ADirection: TNavigationDirection): Boolean;
+begin
+  Result := AdjacentRequestIndex(ADirection) >= 0;
+end;
+
+procedure THttpWorkspace.SelectAdjacentRequest(ADirection: TNavigationDirection);
+var
+  Index: Integer;
+  Node: PVirtualNode;
+begin
+  Index := AdjacentRequestIndex(ADirection);
+  if Index < 0 then Exit;
+  Node := FindRequestNode(Index);
+  if Node <> nil then
+    SelectRequestNode(Node); // TreeViewChange moves the cursor
+end;
+
+function THttpWorkspace.FindRequestNode(AIndex: Integer): PVirtualNode;
+begin
+  Result := nil;
+  if FTreeView.GetFirst = nil then Exit;
+  Result := FTreeView.GetFirstChild(FTreeView.GetFirst);
+  while (Result <> nil) and (Result^.Index <> Cardinal(AIndex)) do
+    Result := FTreeView.GetNextSibling(Result);
+end;
+
+procedure THttpWorkspace.SelectRequestNode(ANode: PVirtualNode);
+begin
+  FTreeView.ValidateNode(ANode, False); // its data is filled lazily
+  FTreeView.ClearSelection;             // so that reselecting raises OnChange
+  FTreeView.FocusedNode := ANode;
+  FTreeView.Selected[ANode] := True;
+  FTreeView.ScrollIntoView(ANode, False);
 end;
 
 procedure THttpWorkspace.ShowSearch(AWithReplace: Boolean);

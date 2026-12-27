@@ -8,7 +8,7 @@ uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
-  ExportContextIntf, CodeExportMenu, ExplorerContextMenu;
+  ExportContextIntf, CodeExportMenu, ExplorerContextMenu, RequestNavigator;
 
 type
 
@@ -645,9 +645,8 @@ begin
   ActRequestRun.Enabled := CanExecute and (Workspace.GetEndpointIndexAtCursor >= 0);
   ActRequestRunAll.Enabled := CanExecute;
   ActRequestStop.Enabled := HasFile and Workspace.IsExecuting;
-  ActRequestNext.Enabled := CanExecute and
-    (Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1);
-  ActRequestPrev.Enabled := CanExecute and (Workspace.CurrentEndpointIndex > 0);
+  ActRequestNext.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndNext);
+  ActRequestPrev.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndPrevious);
   
   if Assigned(FExportMenu) then
     FExportMenu.UpdateState(CanExecute, ActRequestRun.Enabled);
@@ -1046,34 +1045,19 @@ end;
 procedure TMainForm.ActRequestNextExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
-  HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
-  HttpFile := Workspace.ParserWrapper.GetHttpFile;
-  if Assigned(Workspace) and Assigned(HttpFile) then
-  begin
-    if Workspace.CurrentEndpointIndex < Length(HttpFile.Endpoints) - 1 then
-    begin
-      // Would need to update tree selection - simplified for now
-      ShowMessage('Use tree view to select next request');
-    end;
-  end;
+  if Assigned(Workspace) then
+    Workspace.SelectAdjacentRequest(ndNext);
 end;
 
 procedure TMainForm.ActRequestPrevExecute(Sender: TObject);
 var
   Workspace: THttpWorkspace;
-  HttpFile: THttpFile;
 begin
   Workspace := CurrentWorkspace;
-  HttpFile := Workspace.ParserWrapper.GetHttpFile;
-  if Assigned(Workspace) and Assigned(HttpFile) then
-  begin
-    if Workspace.CurrentEndpointIndex > 0 then
-    begin
-      ShowMessage('Use tree view to select previous request');
-    end;
-  end;
+  if Assigned(Workspace) then
+    Workspace.SelectAdjacentRequest(ndPrevious);
 end;
 
 // View Actions

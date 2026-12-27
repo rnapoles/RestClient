@@ -29,6 +29,7 @@
       <Unit>
         <Filename Value="HttpWorkspace.pas"/>
         <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="2"/>
         <TopLine Value="185"/>
         <CursorPos X="18" Y="198"/>
@@ -97,7 +98,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="15"/>
         <CursorPos Y="182"/>
-        <UsageCount Value="16"/>
+        <UsageCount Value="17"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -158,11 +159,10 @@
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="116"/>
-        <CursorPos X="15" Y="155"/>
-        <UsageCount Value="11"/>
+        <TopLine Value="138"/>
+        <CursorPos X="33" Y="146"/>
+        <UsageCount Value="12"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
