@@ -13,7 +13,8 @@ uses
   EditorSearch, SearchReplacePanel, RequestFilter, RequestNavigator,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
   DiagnosticsController, HttpDiagnosticsAnalyzer, ResponseSnapshot,
-  ExecutionListenerIntf, RequestResult, RequestRunThread, RunProgress;
+  ExecutionListenerIntf, RequestResult, RequestRunThread, RunProgress,
+  TestReport, TestResultsView;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -69,11 +70,15 @@ type
     FRequestEditor: TSynEdit;
     FDebugEditor: TListView;
 
-    // Bottom: debug log
+    // Bottom: debug log and test results
+    FBottomPanel: TPanel;
+    FBottomStrip: TTabStrip;
+    FTabTests: TTabSheet;
+    FTestResults: TTestResultsView;
+    FTestReport: TTestReport;
     FBottomView: TPageControl;
     FBottomSplitter: TSplitter;
     FTabLog: TTabSheet;
-    FLogHeader: TPaneHeader;
     FInspectorStrip: TTabStrip;
     FStatusCode: Integer;
     FShownResponse: TResponseSnapshot;
@@ -120,7 +125,8 @@ type
       
     procedure EditorChange(Sender: TObject);
     procedure EditorStatusChange(Sender: TObject; Changes: TSynStatusChanges);
-    procedure StartRun(const AIndexes: array of Integer);
+    procedure StartRun(const AIndexes: array of Integer; AIsRunAll: Boolean);
+    procedure RefreshTestResults;
     procedure AdvanceFrom(AIndex: Integer);
     procedure ProgressTick(Sender: TObject);
     procedure ShowRunWithoutResponse(const AReason: string);
@@ -243,6 +249,7 @@ destructor THttpWorkspace.Destroy;
 begin
   AbortExecution;
   FParserWrapper.Free;
+  FTestReport.Free;
   FResponseViewer.Free;
   inherited Destroy;
 end;
@@ -309,11 +316,20 @@ procedure THttpWorkspace.SetupBottomView;
   end;
 
 begin
+  FBottomPanel := TPanel.Create(Self);
+  FBottomPanel.Parent := FMainPanel;
+  FBottomPanel.BevelOuter := bvNone;
+  FBottomPanel.Height := 220;
+  FBottomPanel.Top := 10000;
+  FBottomPanel.Align := alBottom;
+
+  FBottomStrip := TTabStrip.Create(Self);
+  FBottomStrip.Parent := FBottomPanel;
+  FBottomStrip.Align := alTop;
+
   FBottomView := TPageControl.Create(Self);
-  FBottomView.Parent := FMainPanel;
-  FBottomView.Height := 200;
-  FBottomView.Top := 10000;
-  FBottomView.Align := alBottom;
+  FBottomView.Parent := FBottomPanel;
+  FBottomView.Align := alClient;
   FBottomView.ShowTabs := False;
   FBottomView.TabStop := False;
 
@@ -327,11 +343,7 @@ begin
 
   FTabLog := TTabSheet.Create(Self);
   FTabLog.PageControl := FBottomView;
-  FTabLog.Caption := 'Debug';
-
-  FLogHeader := TPaneHeader.Create(Self);
-  FLogHeader.Parent := FTabLog;
-  FLogHeader.Caption := 'Debug log';
+  FTabLog.Caption := 'Debug log';
 
   FDebugEditor := TListView.Create(Self);
   FDebugEditor.Parent := FTabLog;
@@ -348,7 +360,29 @@ begin
   FDebugEditor.OnCustomDrawItem := @LogCustomDrawItem;
   FDebugEditor.OnKeyDown := @LogKeyDown;
   FDebugEditor.Column[2].AutoSize := True; // long messages stay readable
-  FLogHeader.Pane := FDebugEditor;
+
+  FTabTests := TTabSheet.Create(Self);
+  FTabTests.PageControl := FBottomView;
+
+  FTestReport := TTestReport.Create;
+  FTestResults := TTestResultsView.Create(Self);
+  FTestResults.Parent := FTabTests;
+  FTestResults.Align := alClient;
+  FTestResults.OnLineSelected := @NavigateToLine;
+  RefreshTestResults;
+
+  FBottomStrip.Pages := FBottomView;
+  FBottomView.ActivePage := FTabLog;
+end;
+
+procedure THttpWorkspace.RefreshTestResults;
+begin
+  if FTestReport.FailedCount > 0 then
+    FTabTests.Caption := Format('Test results (%d failed)', [FTestReport.FailedCount])
+  else
+    FTabTests.Caption := 'Test results';
+  FTestResults.ShowReport(FTestReport);
+  FBottomStrip.Invalidate;
 end;
 
 procedure THttpWorkspace.LogCustomDrawItem(Sender: TCustomListView; Item: TListItem;
@@ -589,6 +623,9 @@ begin
   for I := 0 to FInspectorTabs.PageCount - 1 do
     FInspectorTabs.Pages[I].Color := Palette[tcSurface];
   FTabLog.Color := Palette[tcSurface];
+  FTabTests.Color := Palette[tcSurface];
+  FBottomPanel.Color := Palette[tcSurface];
+  FTestResults.ApplyTheme;
 
   FTreeView.Color := Palette[tcSurface];
   FTreeView.Font.Color := Palette[tcText];
@@ -625,6 +662,7 @@ begin
   FTreeView.Invalidate;
   FDebugEditor.Invalidate;
   FInspectorStrip.Invalidate;
+  FBottomStrip.Invalidate;
   RefreshFocusCues;
 end;
 
@@ -633,7 +671,7 @@ begin
   FExplorerHeader.Invalidate;
   FEditorHeader.Invalidate;
   FInspectorHeader.Invalidate;
-  FLogHeader.Invalidate;
+  FBottomStrip.Invalidate;
 end;
 
 procedure THttpWorkspace.FocusNextPane(ABackwards: Boolean);
@@ -645,7 +683,10 @@ begin
   Panes[0] := FTreeView;
   Panes[1] := FEditor;
   Panes[2] := FInspectorStrip;
-  Panes[3] := FDebugEditor;
+  if FBottomView.ActivePage = FTabTests then
+    Panes[3] := FTestResults.List
+  else
+    Panes[3] := FDebugEditor;
   Active := Screen.ActiveControl;
   Current := 1;
   for I := 0 to 3 do
@@ -948,7 +989,7 @@ begin
     FAdvanceFrom := IdxAtCursor
   else
     FAdvanceFrom := -1;
-  StartRun([IdxAtCursor]);
+  StartRun([IdxAtCursor], False);
 end;
 
 procedure THttpWorkspace.ExecuteAllRequests;
@@ -965,11 +1006,13 @@ begin
     Indexes[I] := I;
   AddDebugMessage(Format('Executing all %d request(s)...', [Length(Indexes)]), hsInfo);
   FAdvanceFrom := -1;
-  StartRun(Indexes);
+  StartRun(Indexes, True);
 end;
 
-procedure THttpWorkspace.StartRun(const AIndexes: array of Integer);
+procedure THttpWorkspace.StartRun(const AIndexes: array of Integer; AIsRunAll: Boolean);
 begin
+  FTestReport.Start(Length(AIndexes), AIsRunAll);
+  RefreshTestResults;
   try
     FreeAndNil(FRun); // the previous, finished run
     FRun := TRequestRunThread.Create(FParserWrapper.Source, FParserWrapper.BaseDirectory,
@@ -1031,6 +1074,7 @@ end;
 procedure THttpWorkspace.RequestStarted(APosition, ATotal: Integer; const ATitle: string);
 begin
   FProgress.Position := APosition;
+  FTestReport.RequestStarted(ATitle);
   AddDebugMessage('Executing request: ' + ATitle, hsInfo);
   NotifyStatusChanged;
 end;
@@ -1045,12 +1089,22 @@ begin
   FRequestEditor.Lines.Text := AResult.RequestText;
   ShowResponse(ReceivedResponse(AResult.Response));
   FDiagnostics.AddAssertions(AResult.Name, AResult.Assertions);
+  FTestReport.RequestCompleted(AResult.Name, AResult.Response.StatusCode,
+    AResult.Assertions);
+  RefreshTestResults;
 end;
 
 procedure THttpWorkspace.RunFinished(AOutcome: TRunOutcome; const AMessage: string);
 begin
   FIsExecuting := False;
   FProgressTimer.Enabled := False;
+  FTestReport.Finish(AOutcome, AMessage);
+  RefreshTestResults;
+  if FTestReport.IsRunAll or FTestReport.HasAssertions then
+  begin
+    FBottomView.ActivePage := FTabTests;
+    FBottomStrip.Invalidate;
+  end;
   case AOutcome of
     roCompleted:
       if FProgress.Total > 1 then
@@ -1618,10 +1672,10 @@ end;
 
 procedure THttpWorkspace.ShowDebugPanel(AVisible: Boolean);
 begin
-  FBottomView.Visible := AVisible;
+  FBottomPanel.Visible := AVisible;
   FBottomSplitter.Visible := AVisible;
   if AVisible then
-    FBottomSplitter.Top := FBottomView.Top - FBottomSplitter.Height;
+    FBottomSplitter.Top := FBottomPanel.Top - FBottomSplitter.Height;
 end;
 
 procedure THttpWorkspace.SetFilePath(const AValue: string);

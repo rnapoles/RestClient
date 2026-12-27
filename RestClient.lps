@@ -29,7 +29,7 @@
       <Unit>
         <Filename Value="HttpWorkspace.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="2"/>
         <TopLine Value="185"/>
         <CursorPos X="18" Y="198"/>
         <UsageCount Value="36"/>
@@ -94,7 +94,7 @@
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileExecutor.pas"/>
-        <EditorIndex Value="4"/>
+        <EditorIndex Value="3"/>
         <TopLine Value="15"/>
         <CursorPos Y="182"/>
         <UsageCount Value="16"/>
@@ -102,12 +102,10 @@
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileParser.pas"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="2"/>
-        <TopLine Value="309"/>
-        <CursorPos X="22" Y="324"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="72"/>
+        <CursorPos X="14" Y="91"/>
         <UsageCount Value="11"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileLexer.pas"/>
@@ -160,9 +158,10 @@
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
         <TopLine Value="139"/>
-        <CursorPos X="25" Y="152"/>
+        <CursorPos Y="149"/>
         <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>
@@ -198,6 +197,10 @@
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
+      <Position>
+        <Filename Value="HttpWorkspace.pas"/>
+        <Caret Line="231" Column="22" TopLine="207"/>
+      </Position>
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="246" Column="25" TopLine="222"/>
@@ -313,10 +316,6 @@
       <Position>
         <Filename Value="HttpParserWrapper.pas"/>
         <Caret Line="135" Column="22" TopLine="120"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpParserWrapper.pas"/>
-        <Caret Line="152" Column="25" TopLine="139"/>
       </Position>
     </JumpHistory>
     <RunParams>

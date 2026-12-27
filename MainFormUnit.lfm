@@ -179,9 +179,9 @@ object MainForm: TMainForm
       OnExecute = ActViewInspectorExecute
     end
     object ActViewDebug: TAction
-      Caption = '&Debug Panel'
+      Caption = '&Log and Test Results'
       Checked = True
-      Hint = 'Toggle Debug Panel'
+      Hint = 'Toggle the log and test results'
       OnExecute = ActViewDebugExecute
     end
     object ActViewReset: TAction
