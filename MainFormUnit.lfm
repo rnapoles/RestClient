@@ -1,7 +1,7 @@
 object MainForm: TMainForm
-  Left = 318
+  Left = 381
   Height = 648
-  Top = 208
+  Top = 196
   Width = 1085
   Caption = 'HTTP File Client'
   ClientHeight = 648
@@ -16,11 +16,11 @@ object MainForm: TMainForm
   OnCreate = FormCreate
   object TabControl: TPageControl
     Left = 0
-    Height = 579
-    Top = 40
+    Height = 648
+    Top = 0
     Width = 1085
     Align = alClient
-    TabOrder = 1
+    TabOrder = 0
     OnChange = TabControlChange
   end
   object ActionList: TActionList

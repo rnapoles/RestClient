@@ -143,6 +143,9 @@ type
     procedure FindAgain(ABackwards: Boolean);
     function GetEndpointIndexAtCursor: Integer; // -1 if cursor is not inside any endpoint
     procedure Log(const AMessage: string; ASeverity: THttpSeverity);
+    { request selected in the Request Explorer, -1 when there is none }
+    function ExplorerEndpointIndex: Integer;
+    procedure SetExplorerPopup(AMenu: TPopupMenu);
     
     procedure ShowExplorer(AVisible: Boolean);
     procedure ShowInspector(AVisible: Boolean);
@@ -384,7 +387,7 @@ begin
   FTreeView.Header.Options := FTreeView.Header.Options - [hoVisible];
   FTreeView.TreeOptions.PaintOptions := FTreeView.TreeOptions.PaintOptions +
     [toShowRoot, toHotTrack] - [toShowTreeLines, toThemeAware, toUseExplorerTheme];
-  FTreeView.TreeOptions.SelectionOptions := FTreeView.TreeOptions.SelectionOptions + [toFullRowSelect];
+  FTreeView.TreeOptions.SelectionOptions := FTreeView.TreeOptions.SelectionOptions + [toFullRowSelect, toRightClickSelect];
   FTreeView.NodeDataSize := SizeOf(TTreeNodeData);
 
   FTreeView.OnGetText := @TreeViewGetText;
@@ -697,6 +700,25 @@ begin
     Result := False
   else
     Result := SaveToFile(FFilePath);
+end;
+
+function THttpWorkspace.ExplorerEndpointIndex: Integer;
+var
+  Node: PVirtualNode;
+  Data: PTreeNodeData;
+begin
+  Result := -1;
+  Node := FTreeView.FocusedNode;
+  if (Node = nil) or not FTreeView.Selected[Node] then
+    Exit;
+  Data := FTreeView.GetNodeData(Node);
+  if Data^.NodeType = 2 then // Endpoint
+    Result := Data^.Index;
+end;
+
+procedure THttpWorkspace.SetExplorerPopup(AMenu: TPopupMenu);
+begin
+  FTreeView.PopupMenu := AMenu;
 end;
 
 procedure THttpWorkspace.Log(const AMessage: string; ASeverity: THttpSeverity);

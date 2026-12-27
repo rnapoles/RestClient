@@ -14,8 +14,8 @@ type
     FWorkspace: THttpWorkspace;
   public
     constructor Create(AWorkspace: THttpWorkspace);
-    function LoadFile: THttpFile;
-    function SelectedIndex: Integer;
+    function LoadFile: THttpFile; virtual;
+    function SelectedIndex: Integer; virtual;
     function BaseName: string;
     function Directory: string;
     procedure Log(const AMessage: string; ASeverity: THttpSeverity);

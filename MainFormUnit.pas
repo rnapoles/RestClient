@@ -8,7 +8,7 @@ uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, ComCtrls,
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
-  ExportContextIntf, CodeExportMenu;
+  ExportContextIntf, CodeExportMenu, ExplorerContextMenu;
 
 type
 
@@ -167,6 +167,7 @@ type
     FFadeStep: Integer;
     FAppliedDark: Boolean;
     FExportMenu: TCodeExportMenu;
+    FExplorerMenu: TExplorerContextMenu;
     procedure BuildExportMenu;
     function CurrentExportContext: IExportContext;
     procedure BuildChrome;
@@ -374,6 +375,8 @@ begin
   FExportMenu := TCodeExportMenu.Create(Self, @CurrentExportContext,
     TClipboardTextSink.Create, TDialogExportPrompt.Create);
   FExportMenu.Attach(MenuRequest, MenuFile, MenuFileSep1);
+  FExplorerMenu := TExplorerContextMenu.Create(Self, @GetCurrentWorkspace,
+    TClipboardTextSink.Create, TDialogExportPrompt.Create);
 end;
 
 function TMainForm.CurrentExportContext: IExportContext;
@@ -550,6 +553,7 @@ begin
   Workspace.OnModifiedChanged := @OnWorkspaceModified;
   Workspace.OnStatusChanged := @OnWorkspaceStatus;
   Workspace.OnError := @OnWorkspaceError;
+  Workspace.SetExplorerPopup(FExplorerMenu.Popup);
   
   Workspace.ShowExplorer(FExplorerVisible);
   Workspace.ShowInspector(FInspectorVisible);

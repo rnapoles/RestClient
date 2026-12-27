@@ -32,6 +32,8 @@ type
     destructor Destroy; override;
     { copy items go to the end of ARequestMenu, "Generate Code" before ABefore }
     procedure Attach(ARequestMenu, AFileMenu, ABefore: TMenuItem);
+    { only the copy items, e.g. for a context menu }
+    procedure AttachCopyItems(AMenu: TMenuItem);
     procedure UpdateState(ACanGenerate, ACanCopy: Boolean);
   end;
 
@@ -71,8 +73,7 @@ var
   Item: TMenuItem;
 begin
   NewItem(ARequestMenu, ARequestMenu.Count, '-');
-  FCopyPosix := NewItem(ARequestMenu, ARequestMenu.Count, 'Copy as c&URL (bash)', @CopyClick);
-  FCopyWindows := NewItem(ARequestMenu, ARequestMenu.Count, 'Copy as cURL (Windows &cmd)', @CopyClick);
+  AttachCopyItems(ARequestMenu);
 
   FGenerateRoot := NewItem(AFileMenu, AFileMenu.IndexOf(ABefore), '&Generate Code');
   // the registry decides what is offered: new generators need no change here
@@ -84,9 +85,16 @@ begin
   end;
 end;
 
+procedure TCodeExportMenu.AttachCopyItems(AMenu: TMenuItem);
+begin
+  FCopyPosix := NewItem(AMenu, AMenu.Count, 'Copy as c&URL (bash)', @CopyClick);
+  FCopyWindows := NewItem(AMenu, AMenu.Count, 'Copy as cURL (Windows &cmd)', @CopyClick);
+end;
+
 procedure TCodeExportMenu.UpdateState(ACanGenerate, ACanCopy: Boolean);
 begin
-  FGenerateRoot.Enabled := ACanGenerate;
+  if Assigned(FGenerateRoot) then
+    FGenerateRoot.Enabled := ACanGenerate;
   FCopyPosix.Enabled := ACanCopy;
   FCopyWindows.Enabled := ACanCopy;
 end;
