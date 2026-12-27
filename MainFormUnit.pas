@@ -9,6 +9,7 @@ uses
   ActnList, StdCtrls, ExtCtrls, Buttons, LCLType,
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
   ExportContextIntf, CodeExportMenu, ExplorerContextMenu, RequestNavigator,
+  ResponseSnapshot, ResponseExporter,
   SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu;
 
 type
@@ -39,6 +40,12 @@ type
     ActRequestStop: TAction;
     ActRequestNext: TAction;
     ActRequestPrev: TAction;
+    ActResponseMenu: TAction;
+    ActResponseSave: TAction;
+    ActResponseSaveBody: TAction;
+    ActResponseCopy: TAction;
+    ActResponseCopyBody: TAction;
+    ActResponseCopyHeaders: TAction;
     ActViewExplorer: TAction;
     ActViewInspector: TAction;
     ActViewDebug: TAction;
@@ -90,6 +97,14 @@ type
     MenuRequestNext: TMenuItem;
     MenuRequestPrev: TMenuItem;
     
+    MenuResponse: TMenuItem;
+    MenuResponseSave: TMenuItem;
+    MenuResponseSaveBody: TMenuItem;
+    MenuResponseSep1: TMenuItem;
+    MenuResponseCopy: TMenuItem;
+    MenuResponseCopyBody: TMenuItem;
+    MenuResponseCopyHeaders: TMenuItem;
+    
     MenuView: TMenuItem;
     MenuViewExplorer: TMenuItem;
     MenuViewInspector: TMenuItem;
@@ -138,6 +153,12 @@ type
     procedure ActRequestNextExecute(Sender: TObject);
     procedure ActRequestPrevExecute(Sender: TObject);
     
+    procedure ActResponseSaveExecute(Sender: TObject);
+    procedure ActResponseSaveBodyExecute(Sender: TObject);
+    procedure ActResponseCopyExecute(Sender: TObject);
+    procedure ActResponseCopyBodyExecute(Sender: TObject);
+    procedure ActResponseCopyHeadersExecute(Sender: TObject);
+    
     procedure ActViewExplorerExecute(Sender: TObject);
     procedure ActViewInspectorExecute(Sender: TObject);
     procedure ActViewDebugExecute(Sender: TObject);
@@ -152,6 +173,12 @@ type
     
     procedure TabControlChange(Sender: TObject);
     
+  private type
+    TResponseExport = procedure(const AResponse: TResponseSnapshot) of object;
+  private
+    FResponseExporter: TResponseExporter;
+    procedure ExportResponse(AExport: TResponseExport);
+    procedure UpdateResponseActions;
   private
     FExplorerVisible: Boolean;
     FInspectorVisible: Boolean;
@@ -221,7 +248,7 @@ implementation
 
 uses
   Math, WorkspaceExportContext, ClipboardTextSink, DialogExportPrompt,
-  FormatDocumentCommand, JsonSessionStore;
+  FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore;
 
 { TMainForm }
 
@@ -262,6 +289,8 @@ begin
   BuildChrome;
   BuildThemeMenu;
   BuildExportMenu;
+  FResponseExporter := TResponseExporter.Create(Self, TClipboardTextSink.Create,
+    TDialogFileNamePrompt.Create);
   SetupColors;
   KeyPreview := True;
   OnKeyDown := @HandleKeyDown;
@@ -690,12 +719,29 @@ begin
   ActRequestNext.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndNext);
   ActRequestPrev.Enabled := CanExecute and Workspace.CanSelectAdjacentRequest(ndPrevious);
   
+  UpdateResponseActions;
+  
   if Assigned(FExportMenu) then
     FExportMenu.UpdateState(CanExecute, ActRequestRun.Enabled);
   
   // tab captions and checked states are painted by our own controls
   if Assigned(FTabStrip) then
     FTabStrip.Invalidate;
+end;
+
+procedure TMainForm.UpdateResponseActions;
+var
+  Response: TResponseSnapshot;
+begin
+  Response := Default(TResponseSnapshot);
+  if Assigned(CurrentWorkspace) and not CurrentWorkspace.IsExecuting then
+    Response := CurrentWorkspace.ShownResponse;
+  
+  ActResponseSave.Enabled := not Response.IsEmpty;
+  ActResponseSaveBody.Enabled := Response.Body <> '';
+  ActResponseCopy.Enabled := not Response.IsEmpty;
+  ActResponseCopyBody.Enabled := Response.HasTextBody;
+  ActResponseCopyHeaders.Enabled := Response.Headers <> '';
 end;
 
 procedure TMainForm.UpdateStatusBar;
@@ -1202,6 +1248,48 @@ begin
   Workspace := CurrentWorkspace;
   if Assigned(Workspace) then
     Workspace.SelectAdjacentRequest(ndPrevious);
+end;
+
+// Response Actions
+
+procedure TMainForm.ExportResponse(AExport: TResponseExport);
+begin
+  if not Assigned(CurrentWorkspace) then
+    Exit;
+  try
+    AExport(CurrentWorkspace.ShownResponse);
+  except
+    on E: Exception do
+    begin
+      CurrentWorkspace.Log('Response export failed: ' + E.Message, hsError);
+      OnWorkspaceError(CurrentWorkspace, 'Response export failed: ' + E.Message);
+    end;
+  end;
+end;
+
+procedure TMainForm.ActResponseSaveExecute(Sender: TObject);
+begin
+  ExportResponse(@FResponseExporter.SaveResponse);
+end;
+
+procedure TMainForm.ActResponseSaveBodyExecute(Sender: TObject);
+begin
+  ExportResponse(@FResponseExporter.SaveBody);
+end;
+
+procedure TMainForm.ActResponseCopyExecute(Sender: TObject);
+begin
+  ExportResponse(@FResponseExporter.CopyResponse);
+end;
+
+procedure TMainForm.ActResponseCopyBodyExecute(Sender: TObject);
+begin
+  ExportResponse(@FResponseExporter.CopyBody);
+end;
+
+procedure TMainForm.ActResponseCopyHeadersExecute(Sender: TObject);
+begin
+  ExportResponse(@FResponseExporter.CopyHeaders);
 end;
 
 // View Actions

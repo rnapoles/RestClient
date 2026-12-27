@@ -132,6 +132,35 @@ object MainForm: TMainForm
       Hint = 'Previous Request'
       OnExecute = ActRequestPrevExecute
     end
+    object ActResponseMenu: TAction
+      Caption = 'Res&ponse'
+      DisableIfNoHandler = False
+    end
+    object ActResponseSave: TAction
+      Caption = 'Save &Response...'
+      Hint = 'Save status, headers and body to a file'
+      OnExecute = ActResponseSaveExecute
+    end
+    object ActResponseSaveBody: TAction
+      Caption = 'Save &Body...'
+      Hint = 'Save the response body to a file'
+      OnExecute = ActResponseSaveBodyExecute
+    end
+    object ActResponseCopy: TAction
+      Caption = '&Copy Response'
+      Hint = 'Copy status, headers and body'
+      OnExecute = ActResponseCopyExecute
+    end
+    object ActResponseCopyBody: TAction
+      Caption = 'Copy Bod&y'
+      Hint = 'Copy the response body'
+      OnExecute = ActResponseCopyBodyExecute
+    end
+    object ActResponseCopyHeaders: TAction
+      Caption = 'Copy &Headers'
+      Hint = 'Copy the response headers'
+      OnExecute = ActResponseCopyHeadersExecute
+    end
     object ActViewExplorer: TAction
       Caption = 'Request &Explorer'
       Checked = True
@@ -387,6 +416,27 @@ object MainForm: TMainForm
       end
       object MenuRequestPrev: TMenuItem
         Action = ActRequestPrev
+      end
+    end
+    object MenuResponse: TMenuItem
+      Action = ActResponseMenu
+      object MenuResponseSave: TMenuItem
+        Action = ActResponseSave
+      end
+      object MenuResponseSaveBody: TMenuItem
+        Action = ActResponseSaveBody
+      end
+      object MenuResponseSep1: TMenuItem
+        Caption = '-'
+      end
+      object MenuResponseCopy: TMenuItem
+        Action = ActResponseCopy
+      end
+      object MenuResponseCopyBody: TMenuItem
+        Action = ActResponseCopyBody
+      end
+      object MenuResponseCopyHeaders: TMenuItem
+        Action = ActResponseCopyHeaders
       end
     end
     object MenuView: TMenuItem

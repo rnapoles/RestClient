@@ -12,7 +12,7 @@ uses
   UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
   EditorSearch, SearchReplacePanel, RequestFilter, RequestNavigator,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
-  DiagnosticsController, HttpDiagnosticsAnalyzer;
+  DiagnosticsController, HttpDiagnosticsAnalyzer, ResponseSnapshot;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -69,6 +69,7 @@ type
     FLogHeader: TPaneHeader;
     FInspectorStrip: TTabStrip;
     FStatusCode: Integer;
+    FShownResponse: TResponseSnapshot;
 
 
     FResponseStatus: TPanel;
@@ -122,6 +123,11 @@ type
     procedure RebuildTree;
     procedure NavigateToLine(ALine: Integer);
     procedure UpdateInspector;
+    procedure ShowResponse(const AResponse: TResponseSnapshot);
+    procedure ClearResponse;
+    procedure NotifyStatusChanged;
+    function StoredResponse(AEndpoint: TEndpoint): TResponseSnapshot;
+    function ReceivedResponse(AResponse: THttpResponse): TResponseSnapshot;
     procedure AddDebugMessage(const AMessage: string; ASeverity: THttpSeverity = hsInfo);
     
     function GetNodeType(Node: PVirtualNode): Integer; // 0=root, 1=var, 2=endpoint, 3=error
@@ -167,6 +173,8 @@ type
     property ParserWrapper: THttpParserWrapper read FParserWrapper;
     property CurrentEndpointIndex: Integer read FCurrentEndpointIndex;
     property IsExecuting: Boolean read FIsExecuting;
+    { the response the inspector shows; empty when it shows none }
+    property ShownResponse: TResponseSnapshot read FShownResponse;
     
     property MainPanel: TPanel read FMainPanel;
     property Editor: TSynEdit read FEditor;
@@ -1305,7 +1313,6 @@ var
   I: Integer;
   HttpFile: THttpFile;
   Errors: THttpParseErrorList;
-  ContentType: string;
 begin
   if Node = nil then
     Exit;
@@ -1353,39 +1360,14 @@ begin
           FRequestEditor.Lines.Add('< ' + Endpoint.BodyFilePath);
         end;
         
-        // RESPONSE TAB - Show stored response if available
+        // RESPONSE and HEADERS TABS - Show stored response if available
         if Endpoint.ResponseStatusCode > 0 then
-        begin
-          ContentType := '';
-          for I := 0 to High(Endpoint.ResponseHeaders) do
-            if SameText(Endpoint.ResponseHeaders[I].Name, 'content-type') then
-              ContentType := Endpoint.ResponseHeaders[I].Value;
-          FResponseViewer.Show(ContentType, Endpoint.ResponseBody);
-          
-          ShowStatus(Endpoint.ResponseStatusCode, Endpoint.ResponseStatusText);
-        end
+          ShowResponse(StoredResponse(Endpoint))
         else
         begin
+          ClearResponse;
           FResponseViewer.ShowMessageText('(No response stored for this request)');
-          FResponseStatus.Visible := False;
-        end;
-        
-        // HEADERS TAB - Show response headers if available
-        FHeadersEditor.Lines.Clear;
-        if Endpoint.ResponseStatusCode > 0 then
-        begin
-          FHeadersEditor.Lines.Add(Format('%s %d %s', [Endpoint.HttpRevision, Endpoint.ResponseStatusCode, Endpoint.ResponseStatusText]));
-          FHeadersEditor.Lines.Add('');
-          
-          if Length(Endpoint.ResponseHeaders) > 0 then
-          begin
-            for I := 0 to High(Endpoint.ResponseHeaders) do
-              FHeadersEditor.Lines.Add(Format('%s: %s', [Endpoint.ResponseHeaders[I].Name, Endpoint.ResponseHeaders[I].Value]));
-          end;
-        end
-        else
-        begin
-          FHeadersEditor.Lines.Add('(No response headers stored for this request)');
+          FHeadersEditor.Lines.Text := '(No response headers stored for this request)';
         end;
       end;
     end;
@@ -1447,38 +1429,73 @@ begin
   end;
 end;
 
+function THttpWorkspace.StoredResponse(AEndpoint: TEndpoint): TResponseSnapshot;
+var
+  I: Integer;
+begin
+  Result := Default(TResponseSnapshot);
+  Result.HttpVersion := AEndpoint.HttpRevision;
+  Result.StatusCode := AEndpoint.ResponseStatusCode;
+  Result.StatusText := AEndpoint.ResponseStatusText;
+  for I := 0 to High(AEndpoint.ResponseHeaders) do
+    Result.AddHeader(AEndpoint.ResponseHeaders[I].Name, AEndpoint.ResponseHeaders[I].Value);
+  Result.SetBody(AEndpoint.ResponseBody);
+end;
+
+function THttpWorkspace.ReceivedResponse(AResponse: THttpResponse): TResponseSnapshot;
+var
+  I: Integer;
+begin
+  Result := Default(TResponseSnapshot);
+  Result.HttpVersion := AResponse.HttpVersion;
+  Result.StatusCode := AResponse.StatusCode;
+  Result.StatusText := AResponse.StatusText;
+  for I := 0 to AResponse.HeaderCount - 1 do
+    Result.AddHeader(AResponse.Headers[I].Name, AResponse.Headers[I].Value);
+  Result.SetBody(AResponse.Body);
+end;
+
+procedure THttpWorkspace.ShowResponse(const AResponse: TResponseSnapshot);
+begin
+  FShownResponse := AResponse;
+  ShowStatus(AResponse.StatusCode, AResponse.StatusText);
+  FResponseViewer.Show(AResponse.ContentType, AResponse.Body);
+  FHeadersEditor.Lines.Text := AResponse.Head + LineEnding;
+  NotifyStatusChanged;
+end;
+
+procedure THttpWorkspace.ClearResponse;
+begin
+  FShownResponse := Default(TResponseSnapshot);
+  FResponseStatus.Visible := False;
+  FResponseViewer.Clear;
+  FHeadersEditor.Lines.Clear;
+  NotifyStatusChanged;
+end;
+
+procedure THttpWorkspace.NotifyStatusChanged;
+begin
+  if Assigned(FOnStatusChanged) then
+    FOnStatusChanged(Self);
+end;
+
 procedure THttpWorkspace.UpdateInspector;
 var
   Response: THttpResponse;
   I: Integer;
   Endpoint: TEndpoint;
   HttpFile: THttpFile;
-  ContentType: string;
 begin
   Response := FParserWrapper.LastResponse;
   
   if not Assigned(Response) then
   begin
-    FResponseStatus.Visible := False;
-    FResponseViewer.Clear;
-    FHeadersEditor.Lines.Clear;
+    ClearResponse;
     FRequestEditor.Lines.Clear;
     Exit;
   end;
   
-  ShowStatus(Response.StatusCode, Response.StatusText);
-  
-  // Update response body
-  ContentType := '';
-  Response.FindHeader('content-type', ContentType);
-  FResponseViewer.Show(ContentType, Response.Body);
-  
-  // Update headers
-  FHeadersEditor.Lines.Clear;
-  FHeadersEditor.Lines.Add(Format('%s %d %s', [Response.HttpVersion, Response.StatusCode, Response.StatusText]));
-  FHeadersEditor.Lines.Add('');
-  for I := 0 to Response.HeaderCount - 1 do
-    FHeadersEditor.Lines.Add(Format('%s: %s', [Response.Headers[I].Name, Response.Headers[I].Value]));
+  ShowResponse(ReceivedResponse(Response));
   
   // Update request (if we have access to it)
   HttpFile := FParserWrapper.HttpFile;
