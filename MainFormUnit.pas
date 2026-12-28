@@ -78,6 +78,8 @@ type
     ActEditDuplicateLine: TAction;
     ActEditMoveLineUp: TAction;
     ActEditMoveLineDown: TAction;
+    ActEditComplete: TAction;
+    ActEditExpand: TAction;
     ActLogClear: TAction;
     ImageList: TImageList;
     ExplorerPopup: TPopupMenu;
@@ -168,6 +170,8 @@ type
     MenuEditDuplicateLine: TMenuItem;
     MenuEditMoveLineUp: TMenuItem;
     MenuEditMoveLineDown: TMenuItem;
+    MenuEditComplete: TMenuItem;
+    MenuEditExpand: TMenuItem;
     MenuViewClearLog: TMenuItem;
     MenuLogClear: TMenuItem;
     
@@ -230,6 +234,8 @@ type
     procedure ActEditDuplicateLineExecute(Sender: TObject);
     procedure ActEditMoveLineUpExecute(Sender: TObject);
     procedure ActEditMoveLineDownExecute(Sender: TObject);
+    procedure ActEditCompleteExecute(Sender: TObject);
+    procedure ActEditExpandExecute(Sender: TObject);
     procedure ActLogClearExecute(Sender: TObject);
     procedure ExplorerPopupPopup(Sender: TObject);
     
@@ -312,7 +318,7 @@ uses
   DialogExportPrompt, CurlCommandBuilder, WindowsCurlCommandBuilder,
   CurlGenerator, PostmanCollectionGenerator,
   FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore,
-  MoveLineDownCommand;
+  MoveLineDownCommand, SynCompletion;
 
 { TMainForm }
 
@@ -355,6 +361,8 @@ begin
   ActEditMoveLineUp.ShortCut := KeyToShortCut(VK_UP, [ssCtrl, ssShift]);
   ActEditMoveLineDown.ShortCut := KeyToShortCut(VK_DOWN, [ssCtrl, ssShift]);
   ActRequestRunAndNext.ShortCut := KeyToShortCut(VK_F6, []);
+  ActEditComplete.ShortCut := KeyToShortCut(VK_SPACE, [ssCtrl]);
+  ActEditExpand.ShortCut := KeyToShortCut(VK_J, [ssCtrl]);
   
   BuildChrome;
   BindThemeActions;
@@ -766,6 +774,8 @@ begin
   ActEditDuplicateLine.Enabled := HasFile;
   ActEditMoveLineUp.Enabled := HasFile;
   ActEditMoveLineDown.Enabled := HasFile;
+  ActEditComplete.Enabled := HasFile;
+  ActEditExpand.Enabled := HasFile;
   ActLogClear.Enabled := HasFile;
   
   // Request actions
@@ -1218,6 +1228,16 @@ end;
 procedure TMainForm.ActEditDuplicateLineExecute(Sender: TObject);
 begin
   RunEditorCommand(ecDuplicateLine);
+end;
+
+procedure TMainForm.ActEditCompleteExecute(Sender: TObject);
+begin
+  RunEditorCommand(ecSynCompletionExecute);
+end;
+
+procedure TMainForm.ActEditExpandExecute(Sender: TObject);
+begin
+  RunEditorCommand(ecSynAutoCompletionExecute);
 end;
 
 procedure TMainForm.ActEditMoveLineUpExecute(Sender: TObject);

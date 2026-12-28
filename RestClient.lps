@@ -160,8 +160,8 @@
         <Filename Value="HttpParserWrapper.pas"/>
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="139"/>
-        <CursorPos Y="149"/>
+        <TopLine Value="140"/>
+        <CursorPos X="25" Y="152"/>
         <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>

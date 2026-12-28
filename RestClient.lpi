@@ -76,7 +76,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="libs;libs\jsonpath;libs\libcurl;ui;execution"/>
+      <OtherUnitFiles Value="libs;libs\jsonpath;libs\libcurl;ui;execution;completion"/>
       <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

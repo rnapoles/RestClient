@@ -308,6 +308,14 @@ object MainForm: TMainForm
       Caption = 'Move Line Do&wn'
       OnExecute = ActEditMoveLineDownExecute
     end
+    object ActEditComplete: TAction
+      Caption = 'Complete &Code'
+      OnExecute = ActEditCompleteExecute
+    end
+    object ActEditExpand: TAction
+      Caption = 'E&xpand Template'
+      OnExecute = ActEditExpandExecute
+    end
     object ActLogClear: TAction
       Caption = 'C&lear Log'
       OnExecute = ActLogClearExecute
@@ -516,6 +524,12 @@ object MainForm: TMainForm
       end
       object MenuEditMoveLineDown: TMenuItem
         Action = ActEditMoveLineDown
+      end
+      object MenuEditComplete: TMenuItem
+        Action = ActEditComplete
+      end
+      object MenuEditExpand: TMenuItem
+        Action = ActEditExpand
       end
       object MenuEditSep3: TMenuItem
         Caption = '-'

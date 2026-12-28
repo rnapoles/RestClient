@@ -14,7 +14,8 @@ uses
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
   DiagnosticsController, HttpDiagnosticsAnalyzer, ResponseSnapshot,
   ExecutionListenerIntf, RequestResult, RequestRunThread, RunProgress,
-  TestReport, TestResultsView;
+  TestReport, TestResultsView,
+  CompletionPopup, HttpVocabularySource, DocumentSymbolSource, SnippetExpander;
 
 type
   TWorkspaceEvent = procedure(ASender: TObject) of object;
@@ -521,6 +522,10 @@ begin
 
   FDiagnostics := TDiagnosticsController.Create(Self, FEditor, FEditorPanel,
     THttpDiagnosticsAnalyzer.Create);
+
+  TCompletionPopup.Create(Self, FEditor,
+    [THttpVocabularySource.Create, TDocumentSymbolSource.Create]);
+  TSnippetExpander.Create(Self, FEditor);
 end;
 
 procedure THttpWorkspace.SetEditorTitle(const ATitle: string);
