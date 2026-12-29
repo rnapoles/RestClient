@@ -12,7 +12,7 @@
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
         <CursorPos X="-1" Y="-1"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="37"/>
       </Unit>
       <Unit>
         <Filename Value="MainFormUnit.pas"/>
@@ -22,7 +22,7 @@
         <ResourceBaseClass Value="Form"/>
         <TopLine Value="178"/>
         <CursorPos X="8" Y="188"/>
-        <UsageCount Value="39"/>
+        <UsageCount Value="37"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
@@ -31,8 +31,8 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="5"/>
         <TopLine Value="185"/>
-        <CursorPos X="5" Y="198"/>
-        <UsageCount Value="39"/>
+        <CursorPos X="18" Y="198"/>
+        <UsageCount Value="37"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -41,17 +41,17 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="184"/>
         <CursorPos X="17" Y="184"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="34"/>
       </Unit>
       <Unit>
         <Filename Value="UITheme.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="23"/>
+        <UsageCount Value="21"/>
       </Unit>
       <Unit>
         <Filename Value="UIControls.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="23"/>
+        <UsageCount Value="21"/>
       </Unit>
       <Unit>
         <Filename Value="mainform.pas"/>
@@ -97,7 +97,7 @@
         <EditorIndex Value="6"/>
         <TopLine Value="15"/>
         <CursorPos Y="182"/>
-        <UsageCount Value="17"/>
+        <UsageCount Value="16"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -158,11 +158,10 @@
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="140"/>
-        <CursorPos X="33" Y="148"/>
-        <UsageCount Value="12"/>
+        <TopLine Value="139"/>
+        <CursorPos X="25" Y="152"/>
+        <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -197,10 +196,11 @@
       </Unit>
       <Unit>
         <Filename Value="completion\TemplateExpander.pas"/>
+        <IsVisibleTab Value="True"/>
         <EditorIndex Value="2"/>
         <TopLine Value="123"/>
-        <CursorPos X="15" Y="133"/>
-        <UsageCount Value="11"/>
+        <CursorPos X="53" Y="135"/>
+        <UsageCount Value="10"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -208,7 +208,7 @@
         <EditorIndex Value="3"/>
         <TopLine Value="16"/>
         <CursorPos X="40" Y="28"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="10"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -217,7 +217,7 @@
         <EditorIndex Value="4"/>
         <TopLine Value="774"/>
         <CursorPos Y="567"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="10"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -229,7 +229,7 @@
         <UsageCount Value="10"/>
       </Unit>
     </Units>
-    <JumpHistory HistoryIndex="28">
+    <JumpHistory HistoryIndex="29">
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="349" Column="26" TopLine="326"/>
@@ -337,6 +337,10 @@
       <Position>
         <Filename Value="libs\macros\macrotemplate.pas"/>
         <Caret Line="678" TopLine="666"/>
+      </Position>
+      <Position>
+        <Filename Value="libs\macros\macrotemplate.pas"/>
+        <Caret Line="567" TopLine="774"/>
       </Position>
       <Position>
         <Filename Value="completion\TemplateExpander.pas"/>

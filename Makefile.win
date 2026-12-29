@@ -1,0 +1,34 @@
+# Windows build: mingw32-make -f Makefile.win
+# Needs Lazarus (lazbuild); libcurl.dll must be next to the exe or on PATH at run time.
+# Override, e.g.: mingw32-make -f Makefile.win LAZBUILD=D:/lazarus/lazbuild.exe
+
+SHELL := cmd.exe
+
+ifneq ($(wildcard C:/lazarus/lazbuild.exe),)
+LAZBUILD ?= C:/lazarus/lazbuild.exe
+else
+LAZBUILD ?= lazbuild
+endif
+LAZFLAGS ?=
+PROJECT  := RestClient.lpi
+TARGET   := RestClient.exe
+
+.PHONY: all build rebuild run clean help
+
+all: build
+
+build:
+	"$(LAZBUILD)" $(LAZFLAGS) $(PROJECT)
+
+rebuild: clean
+	"$(LAZBUILD)" -B $(LAZFLAGS) $(PROJECT)
+
+run: build
+	$(TARGET)
+
+clean:
+	if exist lib rmdir /s /q lib
+	if exist $(TARGET) del /q $(TARGET)
+
+help:
+	@echo Targets: build (default), rebuild, run, clean, help
