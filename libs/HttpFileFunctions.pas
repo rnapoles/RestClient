@@ -18,9 +18,7 @@ unit HttpFileFunctions;
 interface
 
 uses
-  SysUtils, Classes, DateUtils, HttpFileDateFormat, HttpFileDotEnv,
-  HttpFileEnvironmentReader, HttpFileSystemEnvironmentReader,
-  HttpFileEnvironmentDetector;
+  SysUtils, Classes, DateUtils, HttpFileDateFormat;
 
 type
   EHttpFunctionError = class(Exception);
@@ -34,17 +32,10 @@ type
     FHasFixedNow: Boolean;
     FFixedNow: TDateTime;
     FFixedOffset: Integer;
-    FEnvironment: string;
-    FSkipEnvironmentDetection: Boolean;
-    FEnvironmentReader: IEnvironmentReader;
     FDotEnvLoaded: Boolean;
-    FDotEnv: TDotEnvStore;
-    function ActiveEnvironments: TEnvironmentNames;
+    FDotEnvKeys: TStringList;
+    FDotEnvValues: TStringList;
     procedure LoadDotEnv;
-    procedure SetBaseDirectory(const AValue: string);
-    procedure SetEnvironment(const AValue: string);
-    procedure SetSkipEnvironmentDetection(AValue: Boolean);
-    procedure SetEnvironmentReader(const AValue: IEnvironmentReader);
   public
     constructor Create;
     destructor Destroy; override;
@@ -53,16 +44,7 @@ type
     function NowUtc: TDateTime;
     function LocalOffsetMinutes: Integer;
     function DotEnvValue(const AName: string; out AValue: string): Boolean;
-    property BaseDirectory: string read FBaseDirectory write SetBaseDirectory;
-    { loads ".env.<Environment>" over ".env"; may be a list ("staging,eu").
-      Takes priority over the environment variables. }
-    property Environment: string read FEnvironment write SetEnvironment;
-    { True: do not read APP_ENV, NODE_ENV, ... (see HttpFileEnvironmentDetector) }
-    property SkipEnvironmentDetection: Boolean read FSkipEnvironmentDetection
-      write SetSkipEnvironmentDetection;
-    { source of the environment variables; replace it to test or embed }
-    property EnvironmentReader: IEnvironmentReader read FEnvironmentReader
-      write SetEnvironmentReader;
+    property BaseDirectory: string read FBaseDirectory write FBaseDirectory;
   end;
 
   THttpFunctionHandler = function(const Args: THttpArgs;
@@ -102,38 +84,16 @@ implementation
 constructor THttpFunctionContext.Create;
 begin
   inherited Create;
-  FEnvironmentReader := TSystemEnvironmentReader.Create;
-  FDotEnv := TDotEnvStore.Create;
+  FDotEnvKeys := TStringList.Create;
+  FDotEnvKeys.CaseSensitive := True;
+  FDotEnvValues := TStringList.Create;
 end;
 
 destructor THttpFunctionContext.Destroy;
 begin
-  FDotEnv.Free;
+  FDotEnvValues.Free;
+  FDotEnvKeys.Free;
   inherited Destroy;
-end;
-
-procedure THttpFunctionContext.SetBaseDirectory(const AValue: string);
-begin
-  FBaseDirectory := AValue;
-  FDotEnvLoaded := False;
-end;
-
-procedure THttpFunctionContext.SetEnvironment(const AValue: string);
-begin
-  FEnvironment := AValue;
-  FDotEnvLoaded := False;
-end;
-
-procedure THttpFunctionContext.SetSkipEnvironmentDetection(AValue: Boolean);
-begin
-  FSkipEnvironmentDetection := AValue;
-  FDotEnvLoaded := False;
-end;
-
-procedure THttpFunctionContext.SetEnvironmentReader(const AValue: IEnvironmentReader);
-begin
-  FEnvironmentReader := AValue;
-  FDotEnvLoaded := False;
 end;
 
 procedure THttpFunctionContext.SetFixedNow(const AUtcNow: TDateTime; AOffsetMinutes: Integer);
@@ -163,32 +123,73 @@ begin
     Result := Round((Now - NowUtc) * 1440);
 end;
 
-function THttpFunctionContext.ActiveEnvironments: TEnvironmentNames;
+procedure THttpFunctionContext.LoadDotEnv;
 var
-  Detector: TEnvironmentDetector;
+  Lines: TStringList;
+  Path, Line, Key, Val: string;
+  I, P, Idx: Integer;
 begin
-  Result := TEnvironmentDetector.ParseNames(FEnvironment);
-  if (Trim(FEnvironment) <> '') or FSkipEnvironmentDetection then
+  FDotEnvLoaded := True;
+  if FBaseDirectory = '' then
+    Path := '.env'
+  else
+    Path := IncludeTrailingPathDelimiter(FBaseDirectory) + '.env';
+  if not FileExists(Path) then
     Exit;
-  Detector := TEnvironmentDetector.Create(FEnvironmentReader);
+  Lines := TStringList.Create;
   try
-    Result := Detector.Detect;
+    {$IFDEF FPC}
+    Lines.LoadFromFile(Path);
+    {$ELSE}
+    Lines.LoadFromFile(Path, TEncoding.UTF8);
+    {$ENDIF}
+    for I := 0 to Lines.Count - 1 do
+    begin
+      Line := Trim(Lines[I]);
+      if (Line = '') or (Line[1] = '#') then
+        Continue;
+      if LowerCase(Copy(Line, 1, 7)) = 'export ' then
+        Line := Trim(Copy(Line, 8, MaxInt));
+      P := Pos('=', Line);
+      if P < 2 then
+        Continue;
+      Key := Trim(Copy(Line, 1, P - 1));
+      Val := Trim(Copy(Line, P + 1, MaxInt));
+      if (Length(Val) >= 2) and ((Val[1] = '"') or (Val[1] = '''')) and
+         (Val[Length(Val)] = Val[1]) then
+        Val := Copy(Val, 2, Length(Val) - 2)
+      else
+      begin
+        P := Pos(' #', Val);
+        if P > 0 then
+          Val := TrimRight(Copy(Val, 1, P - 1));
+      end;
+      Idx := FDotEnvKeys.IndexOf(Key);
+      if Idx >= 0 then
+        FDotEnvValues[Idx] := Val
+      else
+      begin
+        FDotEnvKeys.Add(Key);
+        FDotEnvValues.Add(Val);
+      end;
+    end;
   finally
-    Detector.Free;
+    Lines.Free;
   end;
 end;
 
-procedure THttpFunctionContext.LoadDotEnv;
-begin
-  FDotEnv.Load(FBaseDirectory, ActiveEnvironments);
-  FDotEnvLoaded := True;
-end;
-
 function THttpFunctionContext.DotEnvValue(const AName: string; out AValue: string): Boolean;
+var
+  Idx: Integer;
 begin
   if not FDotEnvLoaded then
     LoadDotEnv;
-  Result := FDotEnv.TryGetValue(AName, AValue);
+  Idx := FDotEnvKeys.IndexOf(AName);
+  Result := Idx >= 0;
+  if Result then
+    AValue := FDotEnvValues[Idx]
+  else
+    AValue := '';
 end;
 
 { built-in functions }

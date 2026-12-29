@@ -10,7 +10,8 @@ uses
   HttpWorkspace, HttpFileAST, UITheme, UIControls, TabStrip, BitmapCloseIcon,
   ExportContextIntf, CodeExporter, CodeGenerator, RequestNavigator,
   ResponseSnapshot, ResponseExporter,
-  SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu;
+  SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu,
+  EnvironmentSelector;
 
 type
 
@@ -286,6 +287,9 @@ type
     FFadeStep: Integer;
     FAppliedDark: Boolean;
     FCodeExporter: TCodeExporter;
+    FEnvironmentSelector: TEnvironmentSelector;
+    procedure EnvironmentChanged(Sender: TObject);
+    procedure SyncEnvironment;
     function CurrentExportContext: IExportContext;
     procedure BuildChrome;
     procedure BindThemeActions;
@@ -318,7 +322,7 @@ uses
   DialogExportPrompt, CurlCommandBuilder, WindowsCurlCommandBuilder,
   CurlGenerator, PostmanCollectionGenerator,
   FormatDocumentCommand, DialogFileNamePrompt, JsonSessionStore,
-  MoveLineDownCommand, SynCompletion;
+  MoveLineDownCommand, SynCompletion, EnvironmentDialog;
 
 { TMainForm }
 
@@ -492,6 +496,12 @@ begin
   AddButton(ActViewDebug, 'Log', 7);
   Inc(X, Scale96ToForm(16));
   AddButton(ActToolsPrefs, 'Settings', 8);
+  Inc(X, Scale96ToForm(16));
+  FEnvironmentSelector := TEnvironmentSelector.Create(Self, FHeaderBar);
+  FEnvironmentSelector.Combo.AutoSize := False;
+  FEnvironmentSelector.Combo.SetBounds(X, Scale96ToForm(9), Scale96ToForm(170),
+    Scale96ToForm(30));
+  FEnvironmentSelector.OnChange := @EnvironmentChanged;
 
   FThemeButton := TFlatButton.Create(Self);
   FThemeButton.Parent := FHeaderBar;
@@ -554,6 +564,8 @@ begin
   FStatusPos.Font.Color := Palette[tcMuted];
   for I := 0 to TabControl.PageCount - 1 do
     TabControl.Pages[I].Color := Palette[tcSurface];
+  FEnvironmentSelector.Combo.Color := Palette[tcSurface];
+  FEnvironmentSelector.Combo.Font.Color := Palette[tcText];
   FHeaderBar.Invalidate;
   for I := 0 to FButtons.Count - 1 do
     TFlatButton(FButtons[I]).Invalidate;
@@ -828,6 +840,7 @@ var
   HttpFile: THttpFile;
   Errors: THttpParseErrorList;
 begin
+  SyncEnvironment;
   Workspace := CurrentWorkspace;
   
   if Assigned(Workspace) then
@@ -870,6 +883,24 @@ begin
     FStatusInfo.Caption := '';
     FStatusPos.Caption := '';
   end;
+end;
+
+procedure TMainForm.SyncEnvironment;
+var
+  Workspace: THttpWorkspace;
+begin
+  Workspace := CurrentWorkspace;
+  if not Assigned(Workspace) then
+    Exit;
+  FEnvironmentSelector.ShowDirectory(Workspace.EnvironmentDirectory);
+  Workspace.UseEnvironment(FEnvironmentSelector.Environment);
+end;
+
+procedure TMainForm.EnvironmentChanged(Sender: TObject);
+begin
+  SyncEnvironment;
+  UpdateActions;
+  UpdateStatusBar;
 end;
 
 procedure TMainForm.UpdateTabCaption(AWorkspace: THttpWorkspace);
@@ -1566,7 +1597,16 @@ end;
 
 procedure TMainForm.ActToolsEnvExecute(Sender: TObject);
 begin
-  ShowMessage('Environment Variables dialog - To be implemented');
+  if not Assigned(CurrentWorkspace) then
+    Exit;
+  with TEnvironmentDialog.Create(Self, CurrentWorkspace.EnvironmentDirectory) do
+  try
+    ShowModal;
+  finally
+    Free;
+  end;
+  FEnvironmentSelector.Reload;
+  CurrentWorkspace.Parse; // the values may have changed
 end;
 
 procedure TMainForm.ActToolsDiagExecute(Sender: TObject);

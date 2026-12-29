@@ -25,6 +25,7 @@ type
     FSplitter: TSplitter;
     FDelay: TTimer;
     FBaseDirectory: string;
+    FEnvironment: string;
     procedure CreateListView(AContainer: TWinControl);
     procedure CreateDelayTimer;
     procedure DelayElapsed(Sender: TObject);
@@ -49,6 +50,7 @@ type
       const AResults: TAssertionResultArray);
     procedure ApplyTheme;
     property BaseDirectory: string read FBaseDirectory write FBaseDirectory;
+    property Environment: string read FEnvironment write FEnvironment;
   end;
 
 implementation
@@ -107,7 +109,7 @@ procedure TDiagnosticsController.Refresh;
 begin
   FDelay.Enabled := False;
   try
-    FAnalyzer.Analyze(FEditor.Lines.Text, FBaseDirectory, FAnalysis);
+    FAnalyzer.Analyze(FEditor.Lines.Text, FBaseDirectory, FEnvironment, FAnalysis);
   except
     on E: Exception do
       FAnalysis.Add(hsError, 1, 1, 'Analysis failed: ' + E.Message, '', 'Analyzer');

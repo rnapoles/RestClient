@@ -199,6 +199,10 @@ type
     property FilePath: string read FFilePath write SetFilePath;
     property Modified: boolean read FModified write SetModified;
     property ParserWrapper: THttpParserWrapper read FParserWrapper;
+    { folder whose environment files apply to this document }
+    function EnvironmentDirectory: string;
+    { re-parses when the environment changes }
+    procedure UseEnvironment(const AName: string);
     property CurrentEndpointIndex: Integer read FCurrentEndpointIndex;
     property IsExecuting: Boolean read FIsExecuting;
     { the response the inspector shows; empty when it shows none }
@@ -825,6 +829,23 @@ begin
   AddDebugMessage(AMessage, ASeverity);
 end;
 
+function THttpWorkspace.EnvironmentDirectory: string;
+begin
+  if FFilePath <> '' then
+    Result := ExtractFilePath(ExpandFileName(FFilePath))
+  else
+    Result := IncludeTrailingPathDelimiter(GetCurrentDir);
+end;
+
+procedure THttpWorkspace.UseEnvironment(const AName: string);
+begin
+  if AName = FParserWrapper.Environment then
+    Exit;
+  FParserWrapper.Environment := AName;
+  FDiagnostics.Environment := AName;
+  Parse;
+end;
+
 procedure THttpWorkspace.Parse;
 var
   BaseDir: string;
@@ -1020,7 +1041,7 @@ begin
   try
     FreeAndNil(FRun); // the previous, finished run
     FRun := TRequestRunThread.Create(FParserWrapper.Source, FParserWrapper.BaseDirectory,
-      FParserWrapper.Responses, AIndexes, FParserWrapper.PromptProvider, Self);
+      FParserWrapper.Environment,      FParserWrapper.Responses, AIndexes, FParserWrapper.PromptProvider, Self);
   except
     on E: Exception do
     begin

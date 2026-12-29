@@ -83,10 +83,6 @@ type
     function GetErrors: THttpParseErrorList;
     function GetBaseDirectory: string;
     procedure SetBaseDirectory(const AValue: string);
-    function GetEnvironment: string;
-    procedure SetEnvironment(const AValue: string);
-    function GetSkipEnvironmentDetection: Boolean;
-    procedure SetSkipEnvironmentDetection(AValue: Boolean);
     { token handling }
     procedure Advance;
     procedure Report(ASeverity: THttpSeverity; const AToken: THttpToken;
@@ -136,12 +132,6 @@ type
     property PromptValues: THttpPromptValueStore read FPromptValues;
     { directory of the .env file used by $dotenv }
     property BaseDirectory: string read GetBaseDirectory write SetBaseDirectory;
-    { environment of the ".env.<name>" file loaded over ".env" (dev, staging, ...);
-      '' = detect it from APP_ENV, NODE_ENV, ... }
-    property Environment: string read GetEnvironment write SetEnvironment;
-    { True: do not detect the environment from APP_ENV, NODE_ENV, ... }
-    property SkipEnvironmentDetection: Boolean read GetSkipEnvironmentDetection
-      write SetSkipEnvironmentDetection;
   end;
 
 implementation
@@ -210,29 +200,6 @@ end;
 procedure THttpFileParser.SetBaseDirectory(const AValue: string);
 begin
   FContext.BaseDirectory := AValue;
-  Invalidate;
-end;
-
-function THttpFileParser.GetEnvironment: string;
-begin
-  Result := FContext.Environment;
-end;
-
-procedure THttpFileParser.SetEnvironment(const AValue: string);
-begin
-  FContext.Environment := AValue;
-  Invalidate;
-end;
-
-function THttpFileParser.GetSkipEnvironmentDetection: Boolean;
-begin
-  Result := FContext.SkipEnvironmentDetection;
-end;
-
-procedure THttpFileParser.SetSkipEnvironmentDetection(AValue: Boolean);
-begin
-  FContext.SkipEnvironmentDetection := AValue;
-  Invalidate;
 end;
 
 function THttpFileParser.GetHttpFile: THttpFile;

@@ -5,7 +5,8 @@ unit HttpDiagnosticsAnalyzer;
 interface
 
 uses
-  SysUtils, HttpFileAST, HttpFileParser, HttpFileLinter, DiagnosticsAnalyzer;
+  SysUtils, HttpFileAST, HttpFileParser, HttpFileLinter, DiagnosticsAnalyzer,
+  EnvironmentHttpFileParser;
 
 type
   { Parser errors plus linter warnings. Uses its own parser, so analyzing
@@ -16,20 +17,21 @@ type
     procedure MergeDiagnostics(ASource, ATarget: THttpParseErrorList);
     procedure Lint(AParser: THttpFileParser; ADiagnostics: THttpParseErrorList);
   public
-    procedure Analyze(const ASource, ABaseDirectory: string;
+    procedure Analyze(const ASource, ABaseDirectory, AEnvironment: string;
       ADiagnostics: THttpParseErrorList);
   end;
 
 implementation
 
-procedure THttpDiagnosticsAnalyzer.Analyze(const ASource, ABaseDirectory: string;
+procedure THttpDiagnosticsAnalyzer.Analyze(const ASource, ABaseDirectory, AEnvironment: string;
   ADiagnostics: THttpParseErrorList);
 var
   Parser: THttpFileParser;
 begin
   ADiagnostics.Clear;
-  Parser := THttpFileParser.Create(ASource);
+  Parser := TEnvironmentHttpFileParser.Create(ASource);
   try
+    TEnvironmentHttpFileParser(Parser).Environment := AEnvironment;
     if ABaseDirectory <> '' then
       Parser.BaseDirectory := ABaseDirectory;
     Parser.Parse;

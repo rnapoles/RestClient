@@ -11,6 +11,7 @@ interface
 
 uses
   Classes, SysUtils, HttpFileParser, HttpFileAST, HttpFileResponses,
+  EnvironmentHttpFileParser,
   HttpFileExecutor, HttpFilePrompts, AbortableCurlExecutor,
   SynchronizedPromptProvider, ExecutionListenerIntf, RequestResult;
 
@@ -37,7 +38,7 @@ type
     procedure Execute; override;
   public
     { created suspended: call Start }
-    constructor Create(const ASource, ABaseDirectory: string;
+    constructor Create(const ASource, ABaseDirectory, AEnvironment: string;
       AResponses: THttpResponseStore; const AIndexes: array of Integer;
       const APrompts: IPromptProvider; const AListener: IExecutionListener); reintroduce;
     destructor Destroy; override;
@@ -47,7 +48,7 @@ type
 
 implementation
 
-constructor TRequestRunThread.Create(const ASource, ABaseDirectory: string;
+constructor TRequestRunThread.Create(const ASource, ABaseDirectory, AEnvironment: string;
   AResponses: THttpResponseStore; const AIndexes: array of Integer;
   const APrompts: IPromptProvider; const AListener: IExecutionListener);
 var
@@ -55,7 +56,8 @@ var
 begin
   inherited Create(True);
   FreeOnTerminate := False;
-  FParser := THttpFileParser.Create(ASource);
+  FParser := TEnvironmentHttpFileParser.Create(ASource);
+  TEnvironmentHttpFileParser(FParser).Environment := AEnvironment;
   FParser.Responses.CopyFrom(AResponses);
   if ABaseDirectory <> '' then
     FParser.BaseDirectory := ABaseDirectory;

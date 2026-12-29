@@ -199,7 +199,7 @@
         <IsVisibleTab Value="True"/>
         <EditorIndex Value="2"/>
         <TopLine Value="123"/>
-        <CursorPos X="53" Y="135"/>
+        <CursorPos X="15" Y="133"/>
         <UsageCount Value="10"/>
         <Loaded Value="True"/>
       </Unit>
@@ -229,7 +229,7 @@
         <UsageCount Value="10"/>
       </Unit>
     </Units>
-    <JumpHistory HistoryIndex="29">
+    <JumpHistory HistoryIndex="28">
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="349" Column="26" TopLine="326"/>
@@ -337,10 +337,6 @@
       <Position>
         <Filename Value="libs\macros\macrotemplate.pas"/>
         <Caret Line="678" TopLine="666"/>
-      </Position>
-      <Position>
-        <Filename Value="libs\macros\macrotemplate.pas"/>
-        <Caret Line="567" TopLine="774"/>
       </Position>
       <Position>
         <Filename Value="completion\TemplateExpander.pas"/>
