@@ -5,6 +5,7 @@ unit HttpWorkspace;
 interface
 
 uses
+  CollapsiblePanel,
   Classes, SysUtils, Controls, ExtCtrls, ComCtrls, laz.VirtualTrees, SynEdit,
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
   Menus, Dialogs, HttpFileParser, HttpFileAST,
@@ -77,7 +78,7 @@ type
     FDebugEditor: TListView;
 
     // Bottom: debug log and test results
-    FBottomPanel: TPanel;
+    FBottomPanel: TCollapsiblePanel;
     FBottomStrip: TTabStrip;
     FTabTests: TTabSheet;
     FTestResults: TTestResultsView;
@@ -334,10 +335,11 @@ procedure THttpWorkspace.SetupBottomView;
   end;
 
 begin
-  FBottomPanel := TPanel.Create(Self);
+  FBottomPanel := TCollapsiblePanel.Create(Self);
   FBottomPanel.Parent := FMainPanel;
-  FBottomPanel.BevelOuter := bvNone;
-  FBottomPanel.Height := 220;
+  FBottomPanel.Caption := 'Output';
+  FBottomPanel.HeaderHeight := MulDiv(DefaultHeaderHeight, Screen.PixelsPerInch, 96);
+  FBottomPanel.Height := 250;
   FBottomPanel.Top := 10000;
   FBottomPanel.Align := alBottom;
 
@@ -358,6 +360,7 @@ begin
   FBottomSplitter.Align := alBottom;
   FBottomSplitter.ResizeStyle := rsUpdate;
   FBottomSplitter.MinSize := 80;
+  FBottomPanel.Splitter := FBottomSplitter;
 
   FTabLog := TTabSheet.Create(Self);
   FTabLog.PageControl := FBottomView;
@@ -646,6 +649,9 @@ begin
   FTabLog.Color := Palette[tcSurface];
   FTabTests.Color := Palette[tcSurface];
   FBottomPanel.Color := Palette[tcSurface];
+  FBottomPanel.HeaderColor := Palette[tcSurfaceAlt];
+  FBottomPanel.HoverColor := Palette[tcHover];
+  FBottomPanel.Font.Color := Palette[tcText];
   FTestResults.ApplyTheme;
 
   FTreeView.Color := Palette[tcSurface];
@@ -1745,10 +1751,7 @@ end;
 
 procedure THttpWorkspace.ShowDebugPanel(AVisible: Boolean);
 begin
-  FBottomPanel.Visible := AVisible;
-  FBottomSplitter.Visible := AVisible;
-  if AVisible then
-    FBottomSplitter.Top := FBottomPanel.Top - FBottomSplitter.Height;
+  FBottomPanel.Visible := AVisible; // the splitter follows
 end;
 
 procedure THttpWorkspace.SetFilePath(const AValue: string);

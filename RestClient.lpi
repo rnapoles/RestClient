@@ -76,7 +76,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="libs;libs\jsonpath;libs\libcurl;ui;execution;completion;libs\macros;env"/>
+      <OtherUnitFiles Value="libs;libs\jsonpath;libs\libcurl;ui;execution;completion;libs\macros;env;components\collapsiblepanel"/>
       <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

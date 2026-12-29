@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="collapsiblepanelpkg"/>
+    <Type Value="RunAndDesignTime"/>
+    <CompilerOptions>
+      <Version Value="11"/>
+      <SearchPaths>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="CollapseIconContext.pas"/>
+        <UnitName Value="CollapseIconContext"/>
+      </Item>
+      <Item>
+        <Filename Value="CollapseIconProviderIntf.pas"/>
+        <UnitName Value="CollapseIconProviderIntf"/>
+      </Item>
+      <Item>
+        <Filename Value="CollapseIcons.pas"/>
+        <UnitName Value="CollapseIcons"/>
+      </Item>
+      <Item>
+        <Filename Value="CollapseIconPainter.pas"/>
+        <UnitName Value="CollapseIconPainter"/>
+      </Item>
+      <Item>
+        <Filename Value="CollapsiblePanel.pas"/>
+        <UnitName Value="CollapsiblePanel"/>
+      </Item>
+      <Item>
+        <Filename Value="CollapsiblePanelRegister.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="CollapsiblePanelRegister"/>
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LCL"/>
+      </Item>
+      <Item>
+        <PackageName Value="FCL"/>
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)"/>
+    </UsageOptions>
+  </Package>
+</CONFIG>
