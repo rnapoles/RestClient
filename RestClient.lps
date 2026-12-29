@@ -31,7 +31,7 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="5"/>
         <TopLine Value="185"/>
-        <CursorPos X="18" Y="198"/>
+        <CursorPos X="5" Y="198"/>
         <UsageCount Value="37"/>
         <Loaded Value="True"/>
       </Unit>
@@ -160,7 +160,7 @@
         <Filename Value="HttpParserWrapper.pas"/>
         <EditorIndex Value="1"/>
         <TopLine Value="139"/>
-        <CursorPos X="25" Y="152"/>
+        <CursorPos X="3" Y="152"/>
         <UsageCount Value="11"/>
         <Loaded Value="True"/>
       </Unit>
