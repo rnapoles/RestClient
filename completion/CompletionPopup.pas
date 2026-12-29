@@ -13,6 +13,8 @@ uses
   CompletionSourceIntf;
 
 type
+  TChoiceEvent = procedure(const AText: string) of object;
+
   TCompletionPopup = class(TComponent)
   private
     FEditor: TSynEdit;
@@ -20,6 +22,8 @@ type
     FSources: array of ICompletionSource;
     FContext: TCompletionContext;
     FCandidates, FShown: TCompletionItems;
+    FOnChosen: TChoiceEvent; // set while the list only asks for a choice
+    FRequested: TChoiceEvent; // handed to FOnChosen by the opening list
     procedure Prepare(ASender: TSynBaseCompletion; var ACurrentString: String;
       var APosition: Integer; var AnX, AnY: Integer; var AnResult: TOnBeforeExeucteFlags);
     procedure Filter(var APosition: Integer);
@@ -39,6 +43,9 @@ type
     constructor Create(AOwner: TComponent; AEditor: TSynEdit;
       const ASources: array of ICompletionSource); reintroduce;
     destructor Destroy; override;
+    { lists AItems at the caret and reports the one picked, inserting nothing }
+    procedure Choose(const AItems: TCompletionItems; const APrefix: string;
+      AOnChosen: TChoiceEvent);
   end;
 
 implementation
@@ -75,6 +82,16 @@ begin
   inherited Destroy;
 end;
 
+procedure TCompletionPopup.Choose(const AItems: TCompletionItems;
+  const APrefix: string; AOnChosen: TChoiceEvent);
+begin
+  FCandidates := AItems;
+  FRequested := AOnChosen;
+  FContext := Default(TCompletionContext);
+  FContext.WordChars := ['A'..'Z', 'a'..'z', '0'..'9'];
+  FEditor.CommandProcessor(ecSynCompletionExecute, #0, nil);
+end;
+
 procedure TCompletionPopup.ApplyColors;
 begin
   FCompletion.TheForm.BackgroundColor := Palette[tcSurface];
@@ -90,12 +107,28 @@ procedure TCompletionPopup.Prepare(ASender: TSynBaseCompletion;
 var
   I: Integer;
 begin
-  FContext := AnalyzeCompletionContext(FEditor.Lines, FEditor.CaretY,
-    FEditor.LogicalCaretXY.X);
-  FCandidates.Clear;
-  if FContext.Kind <> ckNone then
-    for I := 0 to High(FSources) do
-      FSources[I].Collect(FContext, FEditor.Lines, FCandidates);
+  // every opening starts afresh: a list dismissed earlier leaves nothing behind
+  FOnChosen := FRequested;
+  FRequested := nil;
+  if FOnChosen <> nil then
+  begin
+    // Choose has set the candidates; the typed word is what precedes the caret
+    FContext.StartColumn := FEditor.LogicalCaretXY.X;
+    while (FContext.StartColumn > 1) and (FContext.StartColumn - 1 <= Length(FEditor.LineText))
+      and (FEditor.LineText[FContext.StartColumn - 1] in FContext.WordChars) do
+      Dec(FContext.StartColumn);
+    FContext.Prefix := Copy(FEditor.LineText, FContext.StartColumn,
+      FEditor.LogicalCaretXY.X - FContext.StartColumn);
+  end
+  else
+  begin
+    FContext := AnalyzeCompletionContext(FEditor.Lines, FEditor.CaretY,
+      FEditor.LogicalCaretXY.X);
+    FCandidates.Clear;
+    if FContext.Kind <> ckNone then
+      for I := 0 to High(FSources) do
+        FSources[I].Collect(FContext, FEditor.Lines, FCandidates);
+  end;
   if FCandidates.Matching(FContext.Prefix).Count = 0 then
   begin
     Include(AnResult, befAbort);
@@ -155,6 +188,14 @@ begin
     Exit;
   end;
   Item := FShown[FCompletion.Position];
+  if FOnChosen <> nil then
+  begin
+    AValue := '';
+    ASourceStart := ASourceEnd;
+    FOnChosen(Item.Text);
+    FOnChosen := nil;
+    Exit;
+  end;
   Line := FEditor.LineText;
   Stop := FEditor.LogicalCaretXY.X;
   while (Stop <= Length(Line)) and (Line[Stop] in FContext.ForwardChars) do

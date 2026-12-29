@@ -12,7 +12,7 @@
         <WindowIndex Value="-1"/>
         <TopLine Value="-1"/>
         <CursorPos X="-1" Y="-1"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="37"/>
       </Unit>
       <Unit>
         <Filename Value="MainFormUnit.pas"/>
@@ -22,17 +22,17 @@
         <ResourceBaseClass Value="Form"/>
         <TopLine Value="178"/>
         <CursorPos X="8" Y="188"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="37"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="HttpWorkspace.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="5"/>
         <TopLine Value="185"/>
         <CursorPos X="18" Y="198"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="37"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -41,17 +41,17 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="184"/>
         <CursorPos X="17" Y="184"/>
-        <UsageCount Value="33"/>
+        <UsageCount Value="34"/>
       </Unit>
       <Unit>
         <Filename Value="UITheme.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="20"/>
+        <UsageCount Value="21"/>
       </Unit>
       <Unit>
         <Filename Value="UIControls.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="20"/>
+        <UsageCount Value="21"/>
       </Unit>
       <Unit>
         <Filename Value="mainform.pas"/>
@@ -94,7 +94,7 @@
       </Unit>
       <Unit>
         <Filename Value="libs\HttpFileExecutor.pas"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="6"/>
         <TopLine Value="15"/>
         <CursorPos Y="182"/>
         <UsageCount Value="16"/>
@@ -158,9 +158,8 @@
       </Unit>
       <Unit>
         <Filename Value="HttpParserWrapper.pas"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="1"/>
-        <TopLine Value="140"/>
+        <TopLine Value="139"/>
         <CursorPos X="25" Y="152"/>
         <UsageCount Value="11"/>
         <Loaded Value="True"/>
@@ -195,52 +194,42 @@
         <CursorPos X="19" Y="241"/>
         <UsageCount Value="10"/>
       </Unit>
+      <Unit>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="2"/>
+        <TopLine Value="123"/>
+        <CursorPos X="53" Y="135"/>
+        <UsageCount Value="10"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="completion\CompletionPopup.pas"/>
+        <EditorIndex Value="3"/>
+        <TopLine Value="16"/>
+        <CursorPos X="40" Y="28"/>
+        <UsageCount Value="10"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="libs\macros\macrotemplate.pas"/>
+        <UnitName Value="MacroTemplate"/>
+        <EditorIndex Value="4"/>
+        <TopLine Value="774"/>
+        <CursorPos Y="567"/>
+        <UsageCount Value="10"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="C:\lazarus\components\synedit\syneditautocomplete.pp"/>
+        <UnitName Value="SynEditAutoComplete"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="105"/>
+        <CursorPos X="3" Y="117"/>
+        <UsageCount Value="10"/>
+      </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="231" Column="22" TopLine="207"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="246" Column="25" TopLine="222"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="253" Column="26" TopLine="229"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="261" Column="28" TopLine="237"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="268" Column="20" TopLine="245"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="273" Column="25" TopLine="249"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="294" Column="24" TopLine="270"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="302" Column="28" TopLine="278"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="313" Column="25" TopLine="289"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="332" Column="27" TopLine="308"/>
-      </Position>
-      <Position>
-        <Filename Value="HttpWorkspace.pas"/>
-        <Caret Line="340" Column="31" TopLine="316"/>
-      </Position>
       <Position>
         <Filename Value="HttpWorkspace.pas"/>
         <Caret Line="349" Column="26" TopLine="326"/>
@@ -316,6 +305,50 @@
       <Position>
         <Filename Value="HttpParserWrapper.pas"/>
         <Caret Line="135" Column="22" TopLine="120"/>
+      </Position>
+      <Position>
+        <Filename Value="HttpParserWrapper.pas"/>
+        <Caret Line="152" Column="25" TopLine="139"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="81" Column="20" TopLine="69"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="90" Column="31" TopLine="80"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="120" Column="40" TopLine="109"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="121" Column="13" TopLine="109"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="122" Column="36" TopLine="110"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\CompletionPopup.pas"/>
+        <Caret Line="28" Column="40" TopLine="16"/>
+      </Position>
+      <Position>
+        <Filename Value="libs\macros\macrotemplate.pas"/>
+        <Caret Line="678" TopLine="666"/>
+      </Position>
+      <Position>
+        <Filename Value="libs\macros\macrotemplate.pas"/>
+        <Caret Line="567" TopLine="774"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\TemplateExpander.pas"/>
+        <Caret Line="121" Column="20" TopLine="109"/>
+      </Position>
+      <Position>
+        <Filename Value="completion\CompletionPopup.pas"/>
+        <Caret Line="28" Column="40" TopLine="16"/>
       </Position>
     </JumpHistory>
     <RunParams>

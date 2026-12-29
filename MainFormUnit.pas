@@ -1237,7 +1237,7 @@ end;
 
 procedure TMainForm.ActEditExpandExecute(Sender: TObject);
 begin
-  RunEditorCommand(ecSynAutoCompletionExecute);
+  RunEditorCommand(ecAutoCompletion);
 end;
 
 procedure TMainForm.ActEditMoveLineUpExecute(Sender: TObject);
