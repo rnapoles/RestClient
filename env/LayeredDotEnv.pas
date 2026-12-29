@@ -6,24 +6,28 @@ unit LayeredDotEnv;
 interface
 
 uses
-  SysUtils, HttpFileFunctions, DotEnvValues, EnvironmentName, EnvironmentDetector;
+  SysUtils, HttpFileFunctions, DotEnvValues, EnvironmentName, EnvironmentDetector,
+  EnvironmentDirectoryLocator;
 
 type
   TLayeredDotEnv = class
   private
     FValues: TDotEnvValues;
     FDetector: TEnvironmentDetector;
+    FLocator: TEnvironmentDirectoryLocator;
+    FWorkingDirectory: string;
     FEnvironment: string;
     FSkipDetection: Boolean;
     FLoadedKey: string;
     function ActiveEnvironment: string;
-    procedure EnsureLoaded(const ADirectory: string);
+    procedure EnsureLoaded(const ADocumentDirectory: string);
   public
     constructor Create;
     destructor Destroy; override;
     { handler of the $dotenv function }
     function Resolve(const Args: THttpArgs; Context: THttpFunctionContext): string;
     property Environment: string read FEnvironment write FEnvironment;
+    property WorkingDirectory: string read FWorkingDirectory write FWorkingDirectory;
     property SkipDetection: Boolean read FSkipDetection write FSkipDetection;
   end;
 
@@ -34,10 +38,12 @@ begin
   inherited Create;
   FValues := TDotEnvValues.Create;
   FDetector := TEnvironmentDetector.Create;
+  FLocator := TEnvironmentDirectoryLocator.Create;
 end;
 
 destructor TLayeredDotEnv.Destroy;
 begin
+  FLocator.Free;
   FDetector.Free;
   FValues.Free;
   inherited Destroy;
@@ -52,18 +58,15 @@ begin
     Result := '';
 end;
 
-procedure TLayeredDotEnv.EnsureLoaded(const ADirectory: string);
+procedure TLayeredDotEnv.EnsureLoaded(const ADocumentDirectory: string);
 var
   Base, Name, Key: string;
 begin
   Name := ActiveEnvironment;
-  if ADirectory = '' then
-    Base := '.env'
-  else
-    Base := IncludeTrailingPathDelimiter(ADirectory) + '.env';
-  Key := Base + '|' + Name;
+  Key := FWorkingDirectory + '|' + ADocumentDirectory + '|' + Name;
   if Key = FLoadedKey then
     Exit;
+  Base := FLocator.Locate(FWorkingDirectory, ADocumentDirectory) + '.env';
   FValues.Clear;
   FValues.Load(Base);
   if Name <> '' then

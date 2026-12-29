@@ -194,6 +194,16 @@ object MainForm: TMainForm
       Hint = 'Environment Variables'
       OnExecute = ActToolsEnvExecute
     end
+    object ActToolsWorkDir: TAction
+      Caption = 'Set &Working Directory...'
+      Hint = 'Folder to search for environment files'
+      OnExecute = ActToolsWorkDirExecute
+    end
+    object ActToolsWorkDirReset: TAction
+      Caption = '&Reset Working Directory'
+      Hint = 'Search from the folder of the file'
+      OnExecute = ActToolsWorkDirResetExecute
+    end
     object ActToolsDiag: TAction
       Caption = 'Parser &Diagnostics...'
       Hint = 'Parser Diagnostics'
@@ -632,6 +642,12 @@ object MainForm: TMainForm
       Action = ActToolsMenu
       object MenuToolsEnv: TMenuItem
         Action = ActToolsEnv
+      end
+      object MenuToolsWorkDir: TMenuItem
+        Action = ActToolsWorkDir
+      end
+      object MenuToolsWorkDirReset: TMenuItem
+        Action = ActToolsWorkDirReset
       end
       object MenuToolsDiag: TMenuItem
         Action = ActToolsDiag

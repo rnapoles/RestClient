@@ -32,7 +32,7 @@ interface
 
 uses
   SysUtils, Classes,
-  HttpFileParser, HttpFileAST, EnvironmentHttpFileParser,
+  HttpFileParser, HttpFileAST, EnvironmentHttpFileParser, EnvironmentSettings,
   HttpFileResponses, HttpFilePrompts, DialogPromptProvider;
 
 type
@@ -42,7 +42,7 @@ type
     FParser: THttpFileParser;
     FInput: string;
     FBaseDirectory: string;
-    FEnvironment: string;
+    FEnvironment: TEnvironmentSettings;
     FInitialized: Boolean;
     FPromptMap: TMapPromptProvider;
     FPromptProvider: IPromptProvider; // keeps FPromptMap alive
@@ -81,8 +81,8 @@ type
     property Source: string read FInput;
     property BaseDirectory: string read FBaseDirectory;
     property PromptProvider: IPromptProvider read FPromptProvider;
-    { '' = detected; applies from the next Parse }
-    property Environment: string read FEnvironment write FEnvironment;
+    { applies from the next Parse }
+    property Environment: TEnvironmentSettings read FEnvironment write FEnvironment;
   end;
 
 implementation
@@ -156,7 +156,7 @@ begin
     // so we need to recreate it)
     FreeAndNil(FParser);
     FParser := TEnvironmentHttpFileParser.Create(FInput);
-    TEnvironmentHttpFileParser(FParser).Environment := FEnvironment;
+    TEnvironmentHttpFileParser(FParser).Configure(FEnvironment);
     
     // Restore responses BEFORE parsing so references resolve correctly
     if Assigned(SavedResponses) then

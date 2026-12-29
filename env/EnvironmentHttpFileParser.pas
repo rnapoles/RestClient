@@ -9,7 +9,7 @@ unit EnvironmentHttpFileParser;
 interface
 
 uses
-  HttpFileParser, LayeredDotEnv;
+  HttpFileParser, LayeredDotEnv, EnvironmentSettings;
 
 type
   TEnvironmentHttpFileParser = class(THttpFileParser)
@@ -22,6 +22,8 @@ type
   public
     procedure AfterConstruction; override;
     destructor Destroy; override;
+    { applies a document's choices }
+    procedure Configure(const ASettings: TEnvironmentSettings);
     property Environment: string read GetEnvironment write SetEnvironment;
     property SkipEnvironmentDetection: Boolean read GetSkipDetection write SetSkipDetection;
   end;
@@ -40,6 +42,12 @@ destructor TEnvironmentHttpFileParser.Destroy;
 begin
   FDotEnv.Free;
   inherited Destroy;
+end;
+
+procedure TEnvironmentHttpFileParser.Configure(const ASettings: TEnvironmentSettings);
+begin
+  FDotEnv.WorkingDirectory := ASettings.WorkingDirectory;
+  Environment := ASettings.Name;
 end;
 
 function TEnvironmentHttpFileParser.GetEnvironment: string;

@@ -6,7 +6,7 @@ interface
 
 uses
   SysUtils, HttpFileAST, HttpFileParser, HttpFileLinter, DiagnosticsAnalyzer,
-  EnvironmentHttpFileParser;
+  EnvironmentHttpFileParser, EnvironmentSettings;
 
 type
   { Parser errors plus linter warnings. Uses its own parser, so analyzing
@@ -17,13 +17,15 @@ type
     procedure MergeDiagnostics(ASource, ATarget: THttpParseErrorList);
     procedure Lint(AParser: THttpFileParser; ADiagnostics: THttpParseErrorList);
   public
-    procedure Analyze(const ASource, ABaseDirectory, AEnvironment: string;
+    procedure Analyze(const ASource, ABaseDirectory: string;
+      const AEnvironment: TEnvironmentSettings;
       ADiagnostics: THttpParseErrorList);
   end;
 
 implementation
 
-procedure THttpDiagnosticsAnalyzer.Analyze(const ASource, ABaseDirectory, AEnvironment: string;
+procedure THttpDiagnosticsAnalyzer.Analyze(const ASource, ABaseDirectory: string;
+      const AEnvironment: TEnvironmentSettings;
   ADiagnostics: THttpParseErrorList);
 var
   Parser: THttpFileParser;
@@ -31,7 +33,7 @@ begin
   ADiagnostics.Clear;
   Parser := TEnvironmentHttpFileParser.Create(ASource);
   try
-    TEnvironmentHttpFileParser(Parser).Environment := AEnvironment;
+    TEnvironmentHttpFileParser(Parser).Configure(AEnvironment);
     if ABaseDirectory <> '' then
       Parser.BaseDirectory := ABaseDirectory;
     Parser.Parse;

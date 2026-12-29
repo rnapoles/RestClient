@@ -11,7 +11,7 @@ uses
   ExportContextIntf, CodeExporter, CodeGenerator, RequestNavigator,
   ResponseSnapshot, ResponseExporter,
   SessionState, SessionStoreIntf, SessionAutosave, RecentFiles, RecentFilesMenu,
-  EnvironmentSelector;
+  EnvironmentSelector, WorkingDirectoryStore;
 
 type
 
@@ -53,6 +53,8 @@ type
     ActViewDebug: TAction;
     ActViewReset: TAction;
     ActToolsEnv: TAction;
+    ActToolsWorkDir: TAction;
+    ActToolsWorkDirReset: TAction;
     ActToolsDiag: TAction;
     ActToolsPrefs: TAction;
     ActHelpDocs: TAction;
@@ -144,6 +146,8 @@ type
     
     MenuTools: TMenuItem;
     MenuToolsEnv: TMenuItem;
+    MenuToolsWorkDir: TMenuItem;
+    MenuToolsWorkDirReset: TMenuItem;
     MenuToolsDiag: TMenuItem;
     MenuToolsSep1: TMenuItem;
     MenuToolsPrefs: TMenuItem;
@@ -219,6 +223,8 @@ type
     procedure ActViewResetExecute(Sender: TObject);
     
     procedure ActToolsEnvExecute(Sender: TObject);
+    procedure ActToolsWorkDirExecute(Sender: TObject);
+    procedure ActToolsWorkDirResetExecute(Sender: TObject);
     procedure ActToolsDiagExecute(Sender: TObject);
     procedure ActToolsPrefsExecute(Sender: TObject);
     
@@ -288,6 +294,7 @@ type
     FAppliedDark: Boolean;
     FCodeExporter: TCodeExporter;
     FEnvironmentSelector: TEnvironmentSelector;
+    FWorkingDirectories: TWorkingDirectoryStore;
     procedure EnvironmentChanged(Sender: TObject);
     procedure SyncEnvironment;
     function CurrentExportContext: IExportContext;
@@ -382,6 +389,7 @@ begin
   Screen.AddHandlerActiveControlChanged(@ActiveControlChanged);
   
   FDiscarded := TFPList.Create;
+  FWorkingDirectories := TWorkingDirectoryStore.Create(GetAppConfigDir(False) + 'workdirs.txt');
   FRecentFiles := TRecentFiles.Create(GetAppConfigDir(False) + 'recent.txt');
   TRecentFilesMenu.Create(Self, FRecentFiles, ActionList, MenuFileRecent,
     ActFileOpenRecent, ActFileClearRecent, @OpenRecentFile);
@@ -409,6 +417,7 @@ begin
   FreeAndNil(FButtons);
   FreeAndNil(FDiscarded);
   FreeAndNil(FRecentFiles);
+  FreeAndNil(FWorkingDirectories);
   CloseAction := caFree;
 end;
 
@@ -695,6 +704,7 @@ begin
   
   Workspace := THttpWorkspace.Create(TabSheet);
   Workspace.MainPanel.Parent := TabSheet;
+  Workspace.WorkingDirectories := FWorkingDirectories;
   Workspace.OnModifiedChanged := @OnWorkspaceModified;
   Workspace.OnStatusChanged := @OnWorkspaceStatus;
   Workspace.OnError := @OnWorkspaceError;
@@ -768,6 +778,9 @@ begin
   HasRequests := HasFile and Assigned(HttpFile) and
     (Length(HttpFile.Endpoints) > 0);
   CanExecute := HasRequests and not Workspace.IsExecuting;
+  
+  ActToolsWorkDir.Enabled := HasFile;
+  ActToolsWorkDirReset.Enabled := HasFile and (Workspace.WorkingDirectory <> '');
   
   // File actions
   ActFileSave.Enabled := HasFile and Workspace.Modified;
@@ -1607,6 +1620,27 @@ begin
   end;
   FEnvironmentSelector.Reload;
   CurrentWorkspace.Parse; // the values may have changed
+end;
+
+procedure TMainForm.ActToolsWorkDirExecute(Sender: TObject);
+var
+  Chosen: string;
+begin
+  if not Assigned(CurrentWorkspace) or
+     not SelectDirectory('Working Directory', CurrentWorkspace.EnvironmentDirectory, Chosen) then
+    Exit;
+  CurrentWorkspace.UseWorkingDirectory(Chosen);
+  UpdateActions;
+  UpdateStatusBar;
+end;
+
+procedure TMainForm.ActToolsWorkDirResetExecute(Sender: TObject);
+begin
+  if not Assigned(CurrentWorkspace) then
+    Exit;
+  CurrentWorkspace.UseWorkingDirectory('');
+  UpdateActions;
+  UpdateStatusBar;
 end;
 
 procedure TMainForm.ActToolsDiagExecute(Sender: TObject);

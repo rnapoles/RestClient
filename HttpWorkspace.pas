@@ -9,6 +9,7 @@ uses
   SynEditHighlighter, SynHighlighterHttp, SynHighlighterJSON, SynHighlighterXML, SynHighlighterHTML, Graphics, Forms, StdCtrls, Buttons,
   Menus, Dialogs, HttpFileParser, HttpFileAST,
   HttpFileResponses, HttpParserWrapper, StrUtils, Clipbrd,
+  EnvironmentSettings, EnvironmentDirectoryLocator, WorkingDirectoryStore,
   UITheme, UIControls, TabStrip, SearchBar, TextSearchIntf,
   EditorSearch, SearchReplacePanel, RequestFilter, RequestNavigator,
   ResponseViewerHost, TextResponseViewer, ImageResponseViewer, HexResponseViewer,
@@ -27,6 +28,10 @@ type
     FFilePath: string;
     FModified: Boolean;
     FParserWrapper: THttpParserWrapper;
+    FLocator: TEnvironmentDirectoryLocator;
+    FWorkingDirectories: TWorkingDirectoryStore; // not owned
+    FEnvironment: TEnvironmentSettings;
+    FEnvironmentDirectory: string; // cached search result
     FCurrentEndpointIndex: Integer;
     FIsExecuting: Boolean;
     FRun: TRequestRunThread;
@@ -137,6 +142,8 @@ type
     procedure RunFinished(AOutcome: TRunOutcome; const AMessage: string);
     
     procedure SetFilePath(const AValue: string);
+    procedure ApplyEnvironment;
+    procedure RefreshEnvironmentDirectory;
     procedure SetModified(AValue: Boolean);
     
     procedure RebuildTree;
@@ -200,7 +207,11 @@ type
     property Modified: boolean read FModified write SetModified;
     property ParserWrapper: THttpParserWrapper read FParserWrapper;
     { folder whose environment files apply to this document }
-    function EnvironmentDirectory: string;
+    property EnvironmentDirectory: string read FEnvironmentDirectory;
+    { '' = the document's folder }
+    property WorkingDirectory: string read FEnvironment.WorkingDirectory;
+    procedure UseWorkingDirectory(const ADirectory: string);
+    property WorkingDirectories: TWorkingDirectoryStore write FWorkingDirectories;
     { re-parses when the environment changes }
     procedure UseEnvironment(const AName: string);
     property CurrentEndpointIndex: Integer read FCurrentEndpointIndex;
@@ -242,6 +253,7 @@ begin
   FIsExecuting := False;
   
   FParserWrapper := THttpParserWrapper.Create;
+  FLocator := TEnvironmentDirectoryLocator.Create;
   FProgressTimer := TTimer.Create(Self);
   FProgressTimer.Enabled := False;
   FProgressTimer.Interval := 500;
@@ -254,6 +266,7 @@ destructor THttpWorkspace.Destroy;
 begin
   AbortExecution;
   FParserWrapper.Free;
+  FLocator.Free;
   FTestReport.Free;
   FResponseViewer.Free;
   inherited Destroy;
@@ -732,6 +745,9 @@ end;
 
 procedure THttpWorkspace.CreateNew;
 begin
+  FEnvironment.WorkingDirectory := '';
+  FParserWrapper.Environment := FEnvironment;
+  FDiagnostics.Environment := FEnvironment;
   FFilePath := '';
   FModified := False;
   FEditor.Lines.Clear;
@@ -746,6 +762,10 @@ procedure THttpWorkspace.LoadFromFile(const AFileName: string);
 begin
   FEditor.Lines.LoadFromFile(AFileName);
   FFilePath := AFileName;
+  if FWorkingDirectories <> nil then
+    FEnvironment.WorkingDirectory := FWorkingDirectories.DirectoryOf(AFileName);
+  FParserWrapper.Environment := FEnvironment;
+  FDiagnostics.Environment := FEnvironment;
   FModified := False;
   
   SetEditorTitle('Source: ' + ExtractFileName(AFileName));
@@ -758,6 +778,10 @@ end;
 procedure THttpWorkspace.RestoreDraft(const AFileName, AText: string);
 begin
   FFilePath := AFileName;
+  if FWorkingDirectories <> nil then
+    FEnvironment.WorkingDirectory := FWorkingDirectories.DirectoryOf(AFileName);
+  FParserWrapper.Environment := FEnvironment;
+  FDiagnostics.Environment := FEnvironment;
   FEditor.Lines.Text := AText;
   FModified := True;
   if AFileName <> '' then
@@ -773,6 +797,9 @@ begin
   try
     FEditor.Lines.SaveToFile(AFileName);
     FFilePath := AFileName;
+    if FWorkingDirectories <> nil then
+      FWorkingDirectories.Put(AFileName, FEnvironment.WorkingDirectory);
+    RefreshEnvironmentDirectory;
     FModified := False;
     SetEditorTitle('Source: ' + ExtractFileName(AFileName));
     if Assigned(FOnModifiedChanged) then
@@ -829,21 +856,39 @@ begin
   AddDebugMessage(AMessage, ASeverity);
 end;
 
-function THttpWorkspace.EnvironmentDirectory: string;
+procedure THttpWorkspace.RefreshEnvironmentDirectory;
+var
+  DocumentDirectory: string;
 begin
+  DocumentDirectory := '';
   if FFilePath <> '' then
-    Result := ExtractFilePath(ExpandFileName(FFilePath))
-  else
-    Result := IncludeTrailingPathDelimiter(GetCurrentDir);
+    DocumentDirectory := ExtractFilePath(ExpandFileName(FFilePath));
+  FEnvironmentDirectory := FLocator.Locate(FEnvironment.WorkingDirectory, DocumentDirectory);
+end;
+
+procedure THttpWorkspace.ApplyEnvironment;
+begin
+  FParserWrapper.Environment := FEnvironment;
+  FDiagnostics.Environment := FEnvironment;
+  Parse;
 end;
 
 procedure THttpWorkspace.UseEnvironment(const AName: string);
 begin
-  if AName = FParserWrapper.Environment then
+  if AName = FEnvironment.Name then
     Exit;
-  FParserWrapper.Environment := AName;
-  FDiagnostics.Environment := AName;
-  Parse;
+  FEnvironment.Name := AName;
+  ApplyEnvironment;
+end;
+
+procedure THttpWorkspace.UseWorkingDirectory(const ADirectory: string);
+begin
+  if ADirectory = FEnvironment.WorkingDirectory then
+    Exit;
+  FEnvironment.WorkingDirectory := ADirectory;
+  if FWorkingDirectories <> nil then
+    FWorkingDirectories.Put(FFilePath, ADirectory);
+  ApplyEnvironment;
 end;
 
 procedure THttpWorkspace.Parse;
@@ -867,6 +912,9 @@ begin
       FDiagnostics.BaseDirectory := BaseDir;
       AddDebugMessage('Base directory: ' + BaseDir, hsInfo);
     end;
+
+    RefreshEnvironmentDirectory;
+    AddDebugMessage('Environment directory: ' + FEnvironmentDirectory, hsInfo);
 
     FDiagnostics.Refresh;
 

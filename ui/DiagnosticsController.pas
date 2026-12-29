@@ -5,7 +5,7 @@ unit DiagnosticsController;
 interface
 
 uses
-  Classes, SysUtils, Controls, ExtCtrls, SynEdit, HttpFileAST,
+  EnvironmentSettings, Classes, SysUtils, Controls, ExtCtrls, SynEdit, HttpFileAST,
   HttpFileAssertions, UITheme,
   DiagnosticsAnalyzer, DiagnosticsMarker, DiagnosticsListView;
 
@@ -25,7 +25,7 @@ type
     FSplitter: TSplitter;
     FDelay: TTimer;
     FBaseDirectory: string;
-    FEnvironment: string;
+    FEnvironment: TEnvironmentSettings;
     procedure CreateListView(AContainer: TWinControl);
     procedure CreateDelayTimer;
     procedure DelayElapsed(Sender: TObject);
@@ -50,7 +50,7 @@ type
       const AResults: TAssertionResultArray);
     procedure ApplyTheme;
     property BaseDirectory: string read FBaseDirectory write FBaseDirectory;
-    property Environment: string read FEnvironment write FEnvironment;
+    property Environment: TEnvironmentSettings read FEnvironment write FEnvironment;
   end;
 
 implementation
